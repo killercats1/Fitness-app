@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { api, getServerUrl, isNativeApp } from "../api";
 import { useAuthed } from "../session";
 import ProfileForm from "../components/ProfileForm";
+import FingerprintSettings from "../components/FingerprintSettings";
+import { forgetBiometricLocally } from "../biometric";
 
 export default function SettingsPage() {
   const { user, profile, targets, setProfile, signOut, refresh } = useAuthed();
@@ -47,6 +49,7 @@ export default function SettingsPage() {
         />
       </section>
 
+      <FingerprintSettings />
       <ChangePassword />
       <DeleteAccount onDeleted={refresh} />
     </div>
@@ -61,7 +64,8 @@ function ChangePassword() {
     e.preventDefault();
     try {
       await api.post("/auth/change-password", { current, next });
-      setMsg({ ok: true, text: "Password changed. Other devices have been signed out." });
+      setMsg({ ok: true, text: "Password changed. Other devices have been signed out and fingerprint sign-in was reset." });
+      if (isNativeApp) await forgetBiometricLocally();
       setCurrent("");
       setNext("");
     } catch (err) {
@@ -89,6 +93,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => Promise<void> }) {
     if (!confirm("Permanently delete your account and all your data? This cannot be undone.")) return;
     try {
       await api.del("/auth/account", { password });
+      if (isNativeApp) await forgetBiometricLocally();
       await onDeleted();
     } catch (err) {
       setError((err as Error).message);

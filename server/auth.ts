@@ -29,7 +29,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return crypto.timingSafeEqual(actual, expected);
 }
 
-function hashToken(token: string): string {
+export const DEVICE_CREDENTIAL_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 days, renewed on use
+
+export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
@@ -129,4 +131,26 @@ export function rateLimiter(limit: number, windowMs: number) {
     entry.count += 1;
     return entry.count <= limit;
   };
+}
+
+/** Create a fingerprint sign-in credential. Returns the secret once; only its hash is stored. */
+export function createDeviceCredential(db: DB, userId: number, label: string): { id: number; deviceToken: string } {
+  const deviceToken = crypto.randomBytes(32).toString("base64url");
+  const info = db
+    .prepare("INSERT INTO device_credentials (user_id, token_hash, label, expires_at) VALUES (?, ?, ?, ?)")
+    .run(userId, hashToken(deviceToken), label, Date.now() + DEVICE_CREDENTIAL_TTL_MS);
+  return { id: Number(info.lastInsertRowid), deviceToken };
+}
+
+/** Validate a device credential; on success renew its expiry and return the user id. */
+export function useDeviceCredential(db: DB, deviceToken: string): number | null {
+  const row = db
+    .prepare("SELECT id, user_id FROM device_credentials WHERE token_hash = ? AND expires_at > ?")
+    .get(hashToken(deviceToken), Date.now()) as { id: number; user_id: number } | undefined;
+  if (!row) return null;
+  db.prepare("UPDATE device_credentials SET last_used_at = datetime('now'), expires_at = ? WHERE id = ?").run(
+    Date.now() + DEVICE_CREDENTIAL_TTL_MS,
+    row.id,
+  );
+  return Number(row.user_id);
 }

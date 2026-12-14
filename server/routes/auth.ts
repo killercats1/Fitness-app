@@ -3,6 +3,7 @@ import * as z from "zod/v4";
 import type { DB } from "../db.js";
 import {
   clearSessionCookie,
+  createDeviceCredential,
   createSession,
   destroySession,
   hashPassword,
@@ -10,6 +11,7 @@ import {
   requestToken,
   requireAuth,
   setSessionCookie,
+  useDeviceCredential,
   verifyPassword,
   wantsToken,
 } from "../auth.js";
@@ -93,9 +95,54 @@ export function authRoutes(db: DB): Router {
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(body.data.next), req.user!.id);
     // Sign out other sessions, keep this one.
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user!.id);
+    // A new password also revokes fingerprint sign-in on every device.
+    db.prepare("DELETE FROM device_credentials WHERE user_id = ?").run(req.user!.id);
     const token = createSession(db, req.user!.id);
     setSessionCookie(res, token);
     res.json({ ok: true, ...(wantsToken(req) ? { token } : {}) });
+  });
+
+  // ---------- Fingerprint sign-in (Android app) ----------
+
+  /** Create a device credential for fingerprint sign-in. Requires the password again. */
+  r.post("/devices", requireAuth, async (req, res) => {
+    const body = z.object({ password: z.string().max(200), label: z.string().trim().max(60).default("") }).safeParse(req.body);
+    if (!body.success) return void res.status(400).json({ error: "Enter your password." });
+    if (!limit(`device:${req.user!.id}`)) return void res.status(429).json({ error: "Too many attempts. Try again later." });
+    const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.user!.id) as { password_hash: string };
+    if (!(await verifyPassword(body.data.password, row.password_hash))) {
+      return void res.status(401).json({ error: "Password is incorrect." });
+    }
+    const count = (db.prepare("SELECT COUNT(*) n FROM device_credentials WHERE user_id = ?").get(req.user!.id) as { n: number }).n;
+    if (count >= 10) return void res.status(409).json({ error: "You have 10 fingerprint devices already. Remove one in Settings first." });
+    const cred = createDeviceCredential(db, req.user!.id, body.data.label || "Android phone");
+    res.status(201).json(cred);
+  });
+
+  r.get("/devices", requireAuth, (req, res) => {
+    res.json(
+      db
+        .prepare("SELECT id, label, created_at, last_used_at FROM device_credentials WHERE user_id = ? AND expires_at > ? ORDER BY id DESC")
+        .all(req.user!.id, Date.now()),
+    );
+  });
+
+  r.delete("/devices/:id", requireAuth, (req, res) => {
+    const info = db.prepare("DELETE FROM device_credentials WHERE id = ? AND user_id = ?").run(Number(req.params.id), req.user!.id);
+    res.status(info.changes ? 200 : 404).json({ ok: info.changes > 0 });
+  });
+
+  /** Exchange a fingerprint-unlocked device credential for a new session. */
+  r.post("/device-signin", (req, res) => {
+    if (!limit(`device-signin:${req.ip}`)) return void res.status(429).json({ error: "Too many attempts. Try again later." });
+    const body = z.object({ deviceToken: z.string().min(20).max(200) }).safeParse(req.body);
+    const userId = body.success ? useDeviceCredential(db, body.data.deviceToken) : null;
+    if (!userId) {
+      return void res.status(401).json({ error: "Fingerprint sign-in has expired or was turned off. Sign in with your password." });
+    }
+    const token = createSession(db, userId);
+    setSessionCookie(res, token);
+    res.json({ ...me(userId), ...(wantsToken(req) ? { token } : {}) });
   });
 
   r.delete("/account", requireAuth, async (req, res) => {

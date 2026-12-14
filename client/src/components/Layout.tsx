@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuthed } from "../session";
 import ModeToggle from "./ModeToggle";
+import FingerprintOffer from "./FingerprintOffer";
 
 export default function Layout() {
   const { profile } = useAuthed();
@@ -37,6 +38,7 @@ export default function Layout() {
         </div>
       </header>
       <main className="content">
+        <FingerprintOffer />
         <Outlet />
       </main>
       <nav className="bottomnav" aria-label="Main">

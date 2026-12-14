@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError, setToken } from "./api";
+import { api, ApiError, isNativeApp, setToken } from "./api";
+import { biometricAvailable, biometricEnabledHere, signInWithBiometric } from "./biometric";
 import type { Mode, Profile, Targets, User } from "./types";
 
 interface SessionState {
@@ -10,6 +11,10 @@ interface SessionState {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  signInWithFingerprint: () => Promise<void>;
+  /** Password held in memory (only) right after a password sign-in, to offer fingerprint setup. */
+  fingerprintOffer: string | null;
+  clearFingerprintOffer: () => void;
   setProfile: (profile: Profile, targets: Targets) => void;
   setMode: (mode: Mode) => Promise<void>;
   refresh: () => Promise<void>;
@@ -22,6 +27,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfileState] = useState<Profile | null>(null);
   const [targets, setTargets] = useState<Targets | null>(null);
+  const [fingerprintOffer, setFingerprintOffer] = useState<string | null>(null);
+
+  const maybeOfferFingerprint = useCallback(async (email: string, password: string) => {
+    if (!isNativeApp || biometricEnabledHere()) return;
+    if (localStorage.getItem("fitforge.biometricDismissed") === email) return;
+    if (await biometricAvailable()) setFingerprintOffer(password);
+  }, []);
 
   const loadProfile = useCallback(async () => {
     const res = await api.get<{ profile: Profile | null; targets: Targets | null }>("/profile");
@@ -58,12 +70,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const res = await api.post<{ user: User }>("/auth/signin", { email, password });
       setUser(res.user);
       await loadProfile();
+      void maybeOfferFingerprint(res.user.email, password);
     },
+    async signInWithFingerprint() {
+      const u = await signInWithBiometric();
+      setUser(u);
+      await loadProfile();
+    },
+    fingerprintOffer,
+    clearFingerprintOffer: () => setFingerprintOffer(null),
     async signUp(name, email, password) {
       const res = await api.post<{ user: User }>("/auth/signup", { name, email, password });
       setUser(res.user);
       setProfileState(null);
       setTargets(null);
+      void maybeOfferFingerprint(res.user.email, password);
     },
     async signOut() {
       await api.post("/auth/signout").catch(() => undefined);
@@ -71,6 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setProfileState(null);
       setTargets(null);
+      setFingerprintOffer(null);
     },
     setProfile(p, t) {
       setProfileState(p);

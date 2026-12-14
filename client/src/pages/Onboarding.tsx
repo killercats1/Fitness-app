@@ -1,12 +1,14 @@
 import { useNavigate } from "react-router-dom";
 import ProfileForm, { DEFAULT_PROFILE } from "../components/ProfileForm";
 import { useSession } from "../session";
+import FingerprintOffer from "../components/FingerprintOffer";
 
 export default function Onboarding() {
   const { user, setProfile, signOut } = useSession();
   const navigate = useNavigate();
   return (
     <div className="onboarding">
+      <FingerprintOffer />
       <div className="card">
         <h1>Hi {user?.name}, let's set you up</h1>
         <p className="muted">

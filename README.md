@@ -12,7 +12,7 @@ You can switch modes at any time from the toggle in the header. The dashboard, n
 
 | Area | What's included |
 |---|---|
-| Accounts | Email and password sign-up and sign-in, httpOnly session cookies, change password (signs out other devices), delete account, rate-limited sign-in |
+| Accounts | Email and password sign-up and sign-in, fingerprint sign-in in the Android app, httpOnly session cookies, change password (signs out other devices), delete account, rate-limited sign-in |
 | Onboarding | Mode choice, metric or imperial units, body stats, goal weight and pace, activity level, training experience and equipment, diet preference and allergies |
 | Targets | Mifflin-St Jeor BMR and TDEE, a deficit or surplus based on your goal and mode, protein, carb and fat targets, BMI, and an estimate of weeks to goal |
 | Food log | Per-meal log with date navigation, AI "describe it" estimates, a built-in database of common foods with servings, recent foods, manual entry, and a water tracker |
@@ -63,6 +63,20 @@ The `android/` folder is a [Capacitor](https://capacitorjs.com) project. It pack
    - **Hosted** (Render, Railway, Fly.io, a VPS and so on): deploy with `npm run build` and `npm start`, and use its `https://` URL.
 2. **Install the APK** on your phone (allow "Install unknown apps" for your browser or file manager when Android asks).
 3. **Open FitForge** and enter the server address on the sign-in screen, for example `192.168.1.20:3001` or `https://fitforge.example.com`. A ✓ confirms it can connect.
+
+### Fingerprint sign-in
+
+After you sign in with your password, the app offers **fingerprint sign-in**. You can also turn it on later in **Settings → Fingerprint sign-in**.
+
+- **Turning it on:** after you confirm your password, the server issues a separate long-lived *device key*. The phone saves it in Android's hardware-backed Keystore, and it unlocks only after a successful fingerprint check. Your password is never stored on the phone.
+- **Signing in:** the sign-in screen opens the fingerprint prompt automatically. The unlocked device key is exchanged for a new session. Signing out keeps fingerprint sign-in available.
+- **Built-in safety:**
+  - Adding a new fingerprint to the phone invalidates the key.
+  - Changing your password turns off fingerprint sign-in on every device.
+  - Device keys expire after 180 days without use.
+- **Removing a device:** **Settings** lists every device that can sign in with a fingerprint, on the web too, so you can remove a lost phone.
+
+This uses [`@capgo/capacitor-native-biometric`](https://github.com/Cap-go/capacitor-native-biometric).
 
 The app signs in with a bearer token stored on the device instead of a cookie. It supports the Android back button and edge-to-edge screens, and it uses the FitForge icon and splash screen.
 

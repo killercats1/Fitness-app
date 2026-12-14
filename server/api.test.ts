@@ -86,6 +86,51 @@ describe("mobile app auth", () => {
   });
 });
 
+describe("fingerprint sign-in", () => {
+  const mobileSignin = async () =>
+    (await request(app).post("/api/auth/signin").set("X-Client", "mobile").send({ email: "sam@example.com", password: "password123" })).body.token as string;
+
+  it("enrolls a device and signs in with its credential after sign-out", async () => {
+    const token = await mobileSignin();
+    const auth = { Authorization: `Bearer ${token}`, "X-Client": "mobile" };
+    await request(app).post("/api/auth/devices").set(auth).send({ password: "wrong-password" }).expect(401);
+    const enrolled = await request(app).post("/api/auth/devices").set(auth).send({ password: "password123", label: "Pixel 9" }).expect(201);
+    const { id, deviceToken } = enrolled.body;
+    expect(deviceToken).toBeTruthy();
+
+    await request(app).post("/api/auth/signout").set(auth).expect(200);
+    const res = await request(app).post("/api/auth/device-signin").set("X-Client", "mobile").send({ deviceToken }).expect(200);
+    expect(res.body.user.email).toBe("sam@example.com");
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${res.body.token}`).expect(200);
+
+    const list = await request(app).get("/api/auth/devices").set("Authorization", `Bearer ${res.body.token}`);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].label).toBe("Pixel 9");
+    expect(list.body[0].last_used_at).toBeTruthy();
+    expect(JSON.stringify(list.body)).not.toContain(deviceToken);
+
+    await request(app).delete(`/api/auth/devices/${id}`).set("Authorization", `Bearer ${res.body.token}`).expect(200);
+    await request(app).post("/api/auth/device-signin").send({ deviceToken }).expect(401);
+  });
+
+  it("rejects unknown credentials and revokes all devices on password change", async () => {
+    await request(app).post("/api/auth/device-signin").send({ deviceToken: "x".repeat(43) }).expect(401);
+    const token = await mobileSignin();
+    const auth = { Authorization: `Bearer ${token}`, "X-Client": "mobile" };
+    const { deviceToken } = (await request(app).post("/api/auth/devices").set(auth).send({ password: "password123" })).body;
+    await request(app).post("/api/auth/change-password").set(auth).send({ current: "password123", next: "newpassword456" }).expect(200);
+    await request(app).post("/api/auth/device-signin").send({ deviceToken }).expect(401);
+  });
+
+  it("does not let users remove other users' devices", async () => {
+    const token = await mobileSignin();
+    const { id } = (await request(app).post("/api/auth/devices").set("Authorization", `Bearer ${token}`).send({ password: "password123" })).body;
+    const other = request.agent(app);
+    await other.post("/api/auth/signup").send({ name: "Other", email: "o2@example.com", password: "password123" });
+    await other.delete(`/api/auth/devices/${id}`).expect(404);
+  });
+});
+
 describe("profile, logs and dashboard", () => {
   it("creates a profile with targets and an initial weigh-in", async () => {
     const res = await agent.put("/api/profile").send(profile).expect(200);

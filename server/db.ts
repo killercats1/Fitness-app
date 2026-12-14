@@ -20,6 +20,19 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+-- Long-lived credentials for fingerprint sign-in on the Android app. The secret
+-- lives on the phone behind the fingerprint (Android Keystore); only its hash is stored here.
+CREATE TABLE IF NOT EXISTS device_credentials (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash   TEXT NOT NULL UNIQUE,
+  label        TEXT NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT,
+  expires_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_device_credentials_user ON device_credentials(user_id);
+
 CREATE TABLE IF NOT EXISTS profiles (
   user_id              INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   sex                  TEXT NOT NULL CHECK (sex IN ('male','female')),

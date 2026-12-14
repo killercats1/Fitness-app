@@ -447,3 +447,13 @@ input.tiny { min-height: 2.1rem; }
 .native-app .hero-list { display: none; }
 .native-app .auth-hero h1 { font-size: 1.25rem; margin-bottom: 0; }
 .native-app .auth-wrap { min-height: auto; gap: 1rem; }
+
+/* Fingerprint sign-in */
+.fingerprint-btn { padding: 0.8rem 1rem; font-size: 1.05rem; }
+.fingerprint-btn span { font-size: 1.3rem; }
+.divider { display: flex; align-items: center; gap: 0.75rem; color: var(--text-2); font-size: 0.85rem; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.fingerprint-offer { display: flex; gap: 0.9rem; align-items: flex-start; margin-bottom: 1rem; border-color: var(--accent); background: var(--accent-soft); }
+.fp-icon { font-size: 2rem; line-height: 1; }
+.fp-body { display: flex; flex-direction: column; gap: 0.35rem; }
+.fp-body p { margin: 0; }

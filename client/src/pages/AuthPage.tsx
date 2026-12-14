@@ -1,18 +1,43 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../session";
 import { api, getServerUrl, isNativeApp, setServerUrl } from "../api";
+import { BiometricError, biometricEnabledHere } from "../biometric";
 
 export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
-  const { signIn, signUp } = useSession();
+  const { signIn, signUp, signInWithFingerprint } = useSession();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => (isNativeApp && mode === "signin" ? biometricEnabledHere()?.email ?? "" : ""));
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState(getServerUrl());
   const [serverOk, setServerOk] = useState<boolean | null>(null);
   const signup = mode === "signup";
+  const [fingerprint, setFingerprint] = useState(() => (isNativeApp && !signup ? biometricEnabledHere() : null));
+  const autoPrompted = useRef(false);
+
+  async function fingerprintSignIn() {
+    setError("");
+    setBusy(true);
+    try {
+      await signInWithFingerprint();
+    } catch (err) {
+      if (!(err instanceof BiometricError && err.cancelled)) setError((err as Error).message);
+      setFingerprint(biometricEnabledHere());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Open the fingerprint prompt straight away when the app lands on the sign-in screen.
+  useEffect(() => {
+    if (fingerprint && !autoPrompted.current) {
+      autoPrompted.current = true;
+      void fingerprintSignIn();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function checkServer() {
     setServerOk(null);
@@ -53,7 +78,16 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
         </ul>
       </section>
       <form className="card auth-card" onSubmit={submit}>
-        <h2>{signup ? "Create your account" : "Welcome back"}</h2>
+        <h2>{signup ? "Create your account" : fingerprint ? `Welcome back, ${fingerprint.name.split(" ")[0]}` : "Welcome back"}</h2>
+        {fingerprint && (
+          <>
+            <button type="button" className="btn primary block fingerprint-btn" onClick={fingerprintSignIn} disabled={busy}>
+              <span aria-hidden>👆</span> Sign in with fingerprint
+            </button>
+            <p className="muted small center">{fingerprint.email}</p>
+            <div className="divider"><span>or use your password</span></div>
+          </>
+        )}
         {isNativeApp && (
           <label>
             Server address
@@ -102,7 +136,7 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
           {signup && <small className="muted">At least 8 characters.</small>}
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn primary block" disabled={busy}>
+        <button className={`btn block ${fingerprint ? "" : "primary"}`} disabled={busy}>
           {busy ? "Please wait…" : signup ? "Sign up" : "Sign in"}
         </button>
         <p className="muted center">
