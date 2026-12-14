@@ -84,13 +84,25 @@ export function sessionMiddleware(db: DB) {
      WHERE s.token_hash = ? AND s.expires_at > ?`,
   );
   return (req: Request, _res: Response, next: NextFunction) => {
-    const token: string | undefined = req.cookies?.[SESSION_COOKIE];
+    const token = requestToken(req);
     if (token) {
       const row = lookup.get(hashToken(token), Date.now()) as AuthedUser | undefined;
       if (row) req.user = { id: Number(row.id), email: row.email, name: row.name };
     }
     next();
   };
+}
+
+/** Session token from the cookie (web) or an `Authorization: Bearer` header (mobile app). */
+export function requestToken(req: Request): string | undefined {
+  const header = req.get("authorization");
+  if (header?.startsWith("Bearer ")) return header.slice(7).trim() || undefined;
+  return req.cookies?.[SESSION_COOKIE];
+}
+
+/** The Android app asks for the token in the response body instead of relying on cookies. */
+export function wantsToken(req: Request): boolean {
+  return req.get("x-client") === "mobile";
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {

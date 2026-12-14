@@ -26,6 +26,26 @@ export function createApp({ db, coach, staticDir }: AppOptions) {
     res.setHeader("Referrer-Policy", "same-origin");
     next();
   });
+  // CORS for the Android app (served from http://localhost inside its WebView).
+  // It authenticates with a bearer token, so credentials (cookies) are never allowed cross-origin.
+  const allowedOrigins = new Set([
+    "http://localhost",
+    "https://localhost",
+    "capacitor://localhost",
+    ...(process.env.CORS_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean),
+  ]);
+  app.use("/api", (req, res, next) => {
+    const origin = req.get("origin");
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Client");
+      res.setHeader("Access-Control-Max-Age", "600");
+      if (req.method === "OPTIONS") return void res.sendStatus(204);
+    }
+    next();
+  });
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
   app.use(sessionMiddleware(db));

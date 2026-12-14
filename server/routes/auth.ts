@@ -7,10 +7,11 @@ import {
   destroySession,
   hashPassword,
   rateLimiter,
+  requestToken,
   requireAuth,
-  SESSION_COOKIE,
   setSessionCookie,
   verifyPassword,
+  wantsToken,
 } from "../auth.js";
 import { getProfile } from "../profile.js";
 
@@ -48,8 +49,9 @@ export function authRoutes(db: DB): Router {
     const hash = await hashPassword(password);
     const info = db.prepare("INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)").run(email, name, hash);
     const userId = Number(info.lastInsertRowid);
-    setSessionCookie(res, createSession(db, userId));
-    res.status(201).json(me(userId));
+    const token = createSession(db, userId);
+    setSessionCookie(res, token);
+    res.status(201).json({ ...me(userId), ...(wantsToken(req) ? { token } : {}) });
   });
 
   r.post("/signin", async (req, res) => {
@@ -64,12 +66,13 @@ export function authRoutes(db: DB): Router {
       | undefined;
     const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
     if (!row || !ok) return void res.status(401).json({ error: "Incorrect email or password." });
-    setSessionCookie(res, createSession(db, Number(row.id)));
-    res.json(me(Number(row.id)));
+    const token = createSession(db, Number(row.id));
+    setSessionCookie(res, token);
+    res.json({ ...me(Number(row.id)), ...(wantsToken(req) ? { token } : {}) });
   });
 
   r.post("/signout", (req, res) => {
-    destroySession(db, req.cookies?.[SESSION_COOKIE]);
+    destroySession(db, requestToken(req));
     clearSessionCookie(res);
     res.json({ ok: true });
   });
@@ -90,8 +93,9 @@ export function authRoutes(db: DB): Router {
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(body.data.next), req.user!.id);
     // Sign out other sessions, keep this one.
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user!.id);
-    setSessionCookie(res, createSession(db, req.user!.id));
-    res.json({ ok: true });
+    const token = createSession(db, req.user!.id);
+    setSessionCookie(res, token);
+    res.json({ ok: true, ...(wantsToken(req) ? { token } : {}) });
   });
 
   r.delete("/account", requireAuth, async (req, res) => {

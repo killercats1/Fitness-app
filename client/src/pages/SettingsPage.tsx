@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api } from "../api";
+import { api, getServerUrl, isNativeApp } from "../api";
 import { useAuthed } from "../session";
 import ProfileForm from "../components/ProfileForm";
 
@@ -13,6 +13,7 @@ export default function SettingsPage() {
         <div>
           <h1>Settings</h1>
           <p className="muted">{user.name} · {user.email}</p>
+          {isNativeApp && <p className="muted small">Server: {getServerUrl()} (sign out to change)</p>}
         </div>
         <button className="btn" onClick={() => void signOut()}>Sign out</button>
       </div>

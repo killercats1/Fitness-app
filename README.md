@@ -1,6 +1,6 @@
 # FitForge
 
-A full-stack fitness app with secure sign-in, two goal modes, and an AI coach powered by Claude.
+A full-stack fitness app with secure sign-in, two goal modes, and an AI coach powered by Claude. It runs on the web and as an Android app (APK).
 
 - **🥗 Food mode** helps you lose weight mainly through diet. You get a safe daily calorie target, macro tracking, a food log, AI nutrition estimates and AI meal plans.
 - **💪 Workout mode** helps you train. You get ready-made routines, a live workout tracker with sets and a timer, workout history, an exercise library and AI training plans.
@@ -54,6 +54,33 @@ npm start                 # serves the API and the built app on PORT (default 30
 
 Run it behind HTTPS in production, because session cookies are marked `Secure` when `NODE_ENV=production`. For a quick local test of the production build over plain HTTP, set `INSECURE_COOKIES=1`.
 
+## Android app (APK)
+
+The `android/` folder is a [Capacitor](https://capacitorjs.com) project. It packages the app's UI into a native Android app. The AI coach and your data still live on the FitForge server, because the Anthropic API key must never ship inside an app. So the phone app connects to a server you run.
+
+1. **Run the server** somewhere your phone can reach:
+   - **On your computer, same Wi-Fi:** run `npm run build && INSECURE_COOKIES=1 npm start`, then find your computer's local IP (for example `192.168.1.20`).
+   - **Hosted** (Render, Railway, Fly.io, a VPS and so on): deploy with `npm run build` and `npm start`, and use its `https://` URL.
+2. **Install the APK** on your phone (allow "Install unknown apps" for your browser or file manager when Android asks).
+3. **Open FitForge** and enter the server address on the sign-in screen, for example `192.168.1.20:3001` or `https://fitforge.example.com`. A ✓ confirms it can connect.
+
+The app signs in with a bearer token stored on the device instead of a cookie. It supports the Android back button and edge-to-edge screens, and it uses the FitForge icon and splash screen.
+
+### Building the APK yourself
+
+You need the Android SDK (platform 36) and JDK 21. Android Studio installs both.
+
+```bash
+export ANDROID_HOME=~/Android/Sdk      # wherever your SDK lives
+npm run android:apk                     # → android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+To bake in a default server address so users don't have to type it, build with `VITE_DEFAULT_SERVER=https://your-server npm run android:apk`. You can also open the project in Android Studio with `npx cap open android`.
+
+**GitHub Actions:** the `Android APK` workflow (`.github/workflows/android.yml`) builds the APK and uploads it as an artifact. It runs on pushes to `main` or manually from the Actions tab. Set the repository variable `FITFORGE_SERVER_URL` to bake in your server address.
+
+The workflow builds a *debug* APK, which is fine for installing on your own devices. To publish on Google Play, create a release keystore and run `./gradlew bundleRelease`. See [Capacitor's Android deployment guide](https://capacitorjs.com/docs/android/deploying-to-google-play).
+
 ### Environment variables
 
 | Variable | Default | Purpose |
@@ -62,6 +89,7 @@ Run it behind HTTPS in production, because session cookies are marked `Secure` w
 | `COACH_MODEL` | `claude-opus-5-5` | Claude model used by the coach |
 | `PORT` | `3001` | HTTP port |
 | `DATABASE_PATH` | `data/fitforge.db` | SQLite database file |
+| `CORS_ORIGINS` | – | Extra comma-separated origins allowed to call the API (the Android app's origin is always allowed) |
 
 ## Scripts
 
@@ -72,6 +100,8 @@ Run it behind HTTPS in production, because session cookies are marked `Secure` w
 | `npm start` | Run the production build |
 | `npm test` | Vitest suite (fitness math and API integration tests with a fake coach) |
 | `npm run typecheck` | Type-check client and server |
+| `npm run android:sync` | Build the UI and copy it into the Android project |
+| `npm run android:apk` | Build the Android debug APK |
 
 ## Project layout
 

@@ -56,6 +56,36 @@ describe("auth", () => {
   });
 });
 
+describe("mobile app auth", () => {
+  it("issues a bearer token to the app and accepts it", async () => {
+    const res = await request(app)
+      .post("/api/auth/signin")
+      .set("X-Client", "mobile")
+      .set("Origin", "http://localhost")
+      .send({ email: "sam@example.com", password: "password123" })
+      .expect(200);
+    expect(res.headers["access-control-allow-origin"]).toBe("http://localhost");
+    expect(res.headers["access-control-allow-credentials"]).toBeUndefined();
+    const token = res.body.token as string;
+    expect(token).toBeTruthy();
+    const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`).expect(200);
+    expect(me.body.user.name).toBe("Sam");
+    await request(app).post("/api/auth/signout").set("Authorization", `Bearer ${token}`).expect(200);
+    await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`).expect(401);
+  });
+
+  it("does not expose tokens to web clients or unknown origins", async () => {
+    const res = await request(app).post("/api/auth/signin").set("Origin", "https://evil.example").send({ email: "sam@example.com", password: "password123" });
+    expect(res.body.token).toBeUndefined();
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("answers CORS preflight for the app", async () => {
+    const res = await request(app).options("/api/food").set("Origin", "http://localhost").set("Access-Control-Request-Method", "POST").expect(204);
+    expect(res.headers["access-control-allow-headers"]).toMatch(/Authorization/);
+  });
+});
+
 describe("profile, logs and dashboard", () => {
   it("creates a profile with targets and an initial weigh-in", async () => {
     const res = await agent.put("/api/profile").send(profile).expect(200);

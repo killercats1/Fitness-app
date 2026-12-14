@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, setToken } from "./api";
 import type { Mode, Profile, Targets, User } from "./types";
 
 interface SessionState {
@@ -35,7 +35,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(me.user);
       await loadProfile();
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 401)) console.error(err);
+      // 401 = signed out; 0 = app has no server address yet / server unreachable.
+      if (!(err instanceof ApiError)) console.error(err);
       setUser(null);
       setProfileState(null);
       setTargets(null);
@@ -65,7 +66,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setTargets(null);
     },
     async signOut() {
-      await api.post("/auth/signout");
+      await api.post("/auth/signout").catch(() => undefined);
+      setToken(null);
       setUser(null);
       setProfileState(null);
       setTargets(null);
