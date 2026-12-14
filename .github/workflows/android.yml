@@ -1,0 +1,33 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["client/**", "android/**", "capacitor.config.ts", "package.json", "package-lock.json"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build web assets and sync into the Android project
+        run: npm run android:sync
+        env:
+          VITE_DEFAULT_SERVER: ${{ vars.FITFORGE_SERVER_URL }}
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FitForge-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
