@@ -1,0 +1,109 @@
+import { Router } from "express";
+import * as z from "zod/v4";
+import type { DB } from "../db.js";
+import {
+  clearSessionCookie,
+  createSession,
+  destroySession,
+  hashPassword,
+  rateLimiter,
+  requireAuth,
+  SESSION_COOKIE,
+  setSessionCookie,
+  verifyPassword,
+} from "../auth.js";
+import { getProfile } from "../profile.js";
+
+const SignUp = z.object({
+  name: z.string().trim().min(1, "Name is required").max(60),
+  email: z.email("Enter a valid email").max(200).transform((e) => e.toLowerCase()),
+  password: z.string().min(8, "Password must be at least 8 characters").max(200),
+});
+const SignIn = z.object({
+  email: z.string().trim().toLowerCase().max(200),
+  password: z.string().max(200),
+});
+
+// A real hash to compare against when the email doesn't exist, so response
+// timing doesn't reveal which emails have accounts.
+const dummyHash = hashPassword("not-a-real-password");
+
+export function authRoutes(db: DB): Router {
+  const r = Router();
+  const limit = rateLimiter(10, 15 * 60 * 1000);
+
+  const me = (userId: number) => {
+    const user = db.prepare("SELECT id, email, name, created_at FROM users WHERE id = ?").get(userId);
+    return { user, hasProfile: Boolean(getProfile(db, userId)) };
+  };
+
+  r.post("/signup", async (req, res) => {
+    if (!limit(`signup:${req.ip}`)) return void res.status(429).json({ error: "Too many attempts. Try again later." });
+    const parsed = SignUp.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: parsed.error.issues[0].message });
+    const { name, email, password } = parsed.data;
+    if (db.prepare("SELECT 1 FROM users WHERE email = ?").get(email)) {
+      return void res.status(409).json({ error: "An account with that email already exists." });
+    }
+    const hash = await hashPassword(password);
+    const info = db.prepare("INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)").run(email, name, hash);
+    const userId = Number(info.lastInsertRowid);
+    setSessionCookie(res, createSession(db, userId));
+    res.status(201).json(me(userId));
+  });
+
+  r.post("/signin", async (req, res) => {
+    const parsed = SignIn.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Enter your email and password." });
+    const { email, password } = parsed.data;
+    if (!limit(`signin:${req.ip}:${email}`)) {
+      return void res.status(429).json({ error: "Too many sign-in attempts. Try again in 15 minutes." });
+    }
+    const row = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
+      | { id: number; password_hash: string }
+      | undefined;
+    const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
+    if (!row || !ok) return void res.status(401).json({ error: "Incorrect email or password." });
+    setSessionCookie(res, createSession(db, Number(row.id)));
+    res.json(me(Number(row.id)));
+  });
+
+  r.post("/signout", (req, res) => {
+    destroySession(db, req.cookies?.[SESSION_COOKIE]);
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  r.get("/me", requireAuth, (req, res) => {
+    res.json(me(req.user!.id));
+  });
+
+  r.post("/change-password", requireAuth, async (req, res) => {
+    const body = z
+      .object({ current: z.string().max(200), next: z.string().min(8, "New password must be at least 8 characters").max(200) })
+      .safeParse(req.body);
+    if (!body.success) return void res.status(400).json({ error: body.error.issues[0].message });
+    const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.user!.id) as { password_hash: string };
+    if (!(await verifyPassword(body.data.current, row.password_hash))) {
+      return void res.status(401).json({ error: "Current password is incorrect." });
+    }
+    db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(body.data.next), req.user!.id);
+    // Sign out other sessions, keep this one.
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user!.id);
+    setSessionCookie(res, createSession(db, req.user!.id));
+    res.json({ ok: true });
+  });
+
+  r.delete("/account", requireAuth, async (req, res) => {
+    const body = z.object({ password: z.string().max(200) }).safeParse(req.body);
+    const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(req.user!.id) as { password_hash: string };
+    if (!body.success || !(await verifyPassword(body.data.password, row.password_hash))) {
+      return void res.status(401).json({ error: "Password is incorrect." });
+    }
+    db.prepare("DELETE FROM users WHERE id = ?").run(req.user!.id);
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  return r;
+}

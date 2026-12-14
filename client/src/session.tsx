@@ -1,0 +1,98 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { api, ApiError } from "./api";
+import type { Mode, Profile, Targets, User } from "./types";
+
+interface SessionState {
+  loading: boolean;
+  user: User | null;
+  profile: Profile | null;
+  targets: Targets | null;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  setProfile: (profile: Profile, targets: Targets) => void;
+  setMode: (mode: Mode) => Promise<void>;
+  refresh: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionState | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfileState] = useState<Profile | null>(null);
+  const [targets, setTargets] = useState<Targets | null>(null);
+
+  const loadProfile = useCallback(async () => {
+    const res = await api.get<{ profile: Profile | null; targets: Targets | null }>("/profile");
+    setProfileState(res.profile);
+    setTargets(res.targets);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const me = await api.get<{ user: User }>("/auth/me");
+      setUser(me.user);
+      await loadProfile();
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) console.error(err);
+      setUser(null);
+      setProfileState(null);
+      setTargets(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfile]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const value: SessionState = {
+    loading,
+    user,
+    profile,
+    targets,
+    async signIn(email, password) {
+      const res = await api.post<{ user: User }>("/auth/signin", { email, password });
+      setUser(res.user);
+      await loadProfile();
+    },
+    async signUp(name, email, password) {
+      const res = await api.post<{ user: User }>("/auth/signup", { name, email, password });
+      setUser(res.user);
+      setProfileState(null);
+      setTargets(null);
+    },
+    async signOut() {
+      await api.post("/auth/signout");
+      setUser(null);
+      setProfileState(null);
+      setTargets(null);
+    },
+    setProfile(p, t) {
+      setProfileState(p);
+      setTargets(t);
+    },
+    async setMode(mode) {
+      const res = await api.patch<{ profile: Profile; targets: Targets }>("/profile/mode", { mode });
+      setProfileState(res.profile);
+      setTargets(res.targets);
+    },
+    refresh,
+  };
+
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession(): SessionState {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used inside SessionProvider");
+  return ctx;
+}
+
+/** Session where the user is signed in and has a profile (inside the app shell). */
+export function useAuthed() {
+  const s = useSession();
+  return { ...s, user: s.user!, profile: s.profile!, targets: s.targets! };
+}

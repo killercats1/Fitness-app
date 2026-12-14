@@ -1,0 +1,134 @@
+export type Mode = "food" | "workout";
+export type Units = "metric" | "imperial";
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+}
+
+export interface Profile {
+  sex: "male" | "female";
+  age: number;
+  height_cm: number;
+  weight_kg: number;
+  goal_weight_kg: number;
+  activity_level: "sedentary" | "light" | "moderate" | "active" | "very_active";
+  mode: Mode;
+  weekly_rate_kg: number;
+  experience: "beginner" | "intermediate" | "advanced";
+  equipment: "none" | "dumbbells" | "gym";
+  workout_days: number;
+  diet_preference: string;
+  allergies: string;
+  units: Units;
+  water_goal_ml: number;
+}
+
+export interface Targets {
+  bmr: number;
+  tdee: number;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  bmi: number;
+  bmi_category: string;
+  goal: "lose" | "maintain" | "gain";
+  daily_adjustment: number;
+  weeks_to_goal: number | null;
+  warnings: string[];
+}
+
+export interface FoodEntry {
+  id: number;
+  date: string;
+  meal: Meal;
+  name: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+export type Meal = "breakfast" | "lunch" | "dinner" | "snack";
+export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
+
+export interface CatalogFood {
+  name: string;
+  serving: string;
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+export interface Exercise {
+  name: string;
+  muscle: string;
+  equipment: "none" | "dumbbells" | "gym";
+  met: number;
+  cue: string;
+}
+
+export interface WorkoutExercise {
+  name: string;
+  sets: number;
+  reps: number;
+  weight_kg: number;
+}
+
+export interface Workout {
+  id: number;
+  date: string;
+  name: string;
+  duration_min: number;
+  intensity: "light" | "moderate" | "vigorous";
+  calories_burned: number;
+  notes: string;
+  exercises: WorkoutExercise[];
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  equipment: Exercise["equipment"];
+  level: string;
+  duration_min: number;
+  intensity: Workout["intensity"];
+  exercises: { name: string; sets: number; reps: number }[];
+}
+
+export interface WorkoutPlan {
+  title: string;
+  summary: string;
+  days: {
+    day: string;
+    focus: string;
+    duration_min: number;
+    exercises: { name: string; sets: number; reps: string; rest_sec: number; notes: string }[];
+  }[];
+  tips: string[];
+}
+
+export interface MealPlan {
+  title: string;
+  summary: string;
+  daily_calories: number;
+  days: {
+    day: string;
+    meals: { meal: Meal; name: string; description: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }[];
+  }[];
+  grocery_list: string[];
+  tips: string[];
+}
+
+export type SavedPlan =
+  | { id: number; kind: "workout"; title: string; created_at: string; content: WorkoutPlan }
+  | { id: number; kind: "meal"; title: string; created_at: string; content: MealPlan };
+
+export interface ChatMessage {
+  id?: number;
+  role: "user" | "assistant";
+  content: string;
+}
