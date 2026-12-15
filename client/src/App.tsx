@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import FoodPage from "./pages/FoodPage";
 import WorkoutsPage from "./pages/WorkoutsPage";
 import CoachPage from "./pages/CoachPage";
+import RecommendPage from "./pages/RecommendPage";
 import PlansPage from "./pages/PlansPage";
 import ProgressPage from "./pages/ProgressPage";
 import SettingsPage from "./pages/SettingsPage";
@@ -44,6 +45,7 @@ function Routed() {
         <Route path="food" element={<FoodPage />} />
         <Route path="workouts" element={<WorkoutsPage />} />
         <Route path="coach" element={<CoachPage />} />
+        <Route path="coach/recommend" element={<RecommendPage />} />
         <Route path="plans" element={<PlansPage />} />
         <Route path="progress" element={<ProgressPage />} />
         <Route path="settings" element={<SettingsPage />} />

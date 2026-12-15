@@ -3,6 +3,7 @@ import { api, prettyDate, shiftDate, localDate } from "../api";
 import { useAuthed } from "../session";
 import MacroBars from "../components/MacroBars";
 import Water from "../components/Water";
+import RecCta from "../components/RecCta";
 import { MEALS, type CatalogFood, type FoodEntry, type Meal } from "../types";
 
 interface Draft {
@@ -74,6 +75,8 @@ export default function FoodPage() {
           <button className="icon-btn" onClick={() => setDate(shiftDate(date, 1))} disabled={date >= localDate()} aria-label="Next day">›</button>
         </div>
       </div>
+
+      <RecCta kind="food" />
 
       <section className="card summary-bar">
         <div className="big-number">

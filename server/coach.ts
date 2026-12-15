@@ -264,3 +264,144 @@ export async function estimateNutrition(description: string): Promise<NutritionE
     throw toCoachError(err);
   }
 }
+
+// ---------- Recommendations from what the user normally does ----------
+
+const Macro = {
+  calories: z.number(),
+  protein_g: z.number(),
+  carbs_g: z.number(),
+  fat_g: z.number(),
+};
+
+const FoodRecsSchema = z.object({
+  summary: z
+    .string()
+    .describe("2-3 sentences: how their usual eating compares to their calorie and protein targets, and the biggest lever to change"),
+  usual_day: z.object(Macro).describe("estimated totals for the usual day they described"),
+  swaps: z
+    .array(
+      z.object({
+        instead_of: z.string().describe("something they named in their usual eating"),
+        try_this: z.string().describe("a specific replacement with portion size"),
+        calories_saved: z.number().describe("kcal saved per serving; negative if it adds calories (e.g. more protein)"),
+        why: z.string().describe("one short sentence"),
+      }),
+    )
+    .describe("3-6 swaps for foods they actually eat, biggest impact first"),
+  recommended_day: z
+    .array(
+      z.object({
+        meal: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+        name: z.string().describe("food or dish with portion, e.g. 'Greek yogurt (200 g) with berries'"),
+        why: z.string().describe("one short sentence"),
+        ...Macro,
+      }),
+    )
+    .describe("a full recommended day built from foods close to what they already eat, landing near their calorie and protein targets"),
+  tips: z.array(z.string()).describe("2-4 short habit tips"),
+});
+
+const LiftRecsSchema = z.object({
+  summary: z.string().describe("2-3 sentences on how their current training looks and what to focus on next"),
+  exercises: z
+    .array(
+      z.object({
+        name: z.string(),
+        change: z
+          .enum(["increase", "hold", "decrease", "new"])
+          .describe("compared with what they do now; 'new' for an exercise you are adding"),
+        weight: z
+          .number()
+          .describe("recommended working weight for next session, in the same unit the user used; 0 for bodyweight exercises"),
+        sets: z.number(),
+        reps: z.number().describe("target reps per set"),
+        rest_sec: z.number(),
+        why: z.string().describe("one short sentence explaining the recommendation"),
+      }),
+    )
+    .describe("one entry for every exercise they listed (same order), then up to 3 'new' exercises that fill gaps in their routine"),
+  tips: z.array(z.string()).describe("2-4 short tips on progression, form or recovery"),
+});
+
+export type FoodRecs = z.infer<typeof FoodRecsSchema>;
+export type LiftRecs = z.infer<typeof LiftRecsSchema>;
+
+export interface LiftInput {
+  name: string;
+  /** In `unit`; 0 means bodyweight. */
+  weight: number;
+  sets: number;
+  reps: number;
+}
+export type WeightUnit = "kg" | "lb";
+
+async function recommend<T>(ctx: CoachContext, schema: z.ZodType<T>, prompt: string): Promise<T> {
+  try {
+    const response = await getClient().beta.messages.parse({
+      model: model(),
+      max_tokens: 16000,
+      betas: [FALLBACK_BETA],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
+      system: systemPrompt(ctx),
+      messages: [{ role: "user", content: prompt }],
+    });
+    if (response.stop_reason === "refusal") throw new CoachError("The coach couldn't make recommendations for that. Try rephrasing.", 422);
+    if (response.stop_reason === "max_tokens") throw new CoachError("That was too much to cover at once. Try a shorter list.", 422);
+    if (!response.parsed_output) throw new CoachError("The coach returned something unexpected. Please try again.", 502);
+    return response.parsed_output as T;
+  } catch (err) {
+    throw toCoachError(err);
+  }
+}
+
+const round = (n: number, step = 1) => Math.max(0, Math.round(n / step) * step);
+
+export async function recommendFood(ctx: CoachContext, usualEating: string): Promise<FoodRecs> {
+  const recs = await recommend(
+    ctx,
+    FoodRecsSchema,
+    `Here is what I normally eat:\n\n${usualEating}\n\nEstimate what that comes to, then recommend foods for me: swaps for the things I eat that would help my goal most, and a full recommended day built from foods close to what I already like. Keep it realistic for me — similar foods and cuisines, simple to make. Respect my diet preference, allergies and calorie floor.`,
+  );
+  const fix = <M extends typeof recs.usual_day>(m: M): M => ({
+    ...m,
+    calories: round(m.calories),
+    protein_g: round(m.protein_g),
+    carbs_g: round(m.carbs_g),
+    fat_g: round(m.fat_g),
+  });
+  return {
+    ...recs,
+    usual_day: fix(recs.usual_day),
+    swaps: recs.swaps.map((s) => ({ ...s, calories_saved: Math.round(s.calories_saved) })),
+    recommended_day: recs.recommended_day.map(fix),
+  };
+}
+
+export async function recommendLifts(
+  ctx: CoachContext,
+  lifts: LiftInput[],
+  unit: WeightUnit,
+  notes: string,
+): Promise<LiftRecs> {
+  const list = lifts
+    .map((l) => `- ${l.name}: ${l.weight > 0 ? `${Math.round(l.weight * 10) / 10} ${unit}` : "bodyweight"}, ${l.sets} sets × ${l.reps} reps`)
+    .join("\n");
+  const jumps = unit === "kg" ? "about 2.5 kg on upper-body lifts and 5 kg on lower-body lifts" : "about 5 lb on upper-body lifts and 10 lb on lower-body lifts";
+  const recs = await recommend(
+    ctx,
+    LiftRecsSchema,
+    `Here is what I normally lift (weights in ${unit}):\n\n${list}${notes.trim() ? `\n\nNotes from me: ${notes.trim()}` : ""}\n\nRecommend the weight, sets and reps for my next session of each exercise, using sensible progressive overload for my experience level (small jumps: ${jumps}, less for isolation work; hold or reduce if my notes say it felt too hard or hurt). Give weights in ${unit}, rounded to what I can load on a bar or pick up as a dumbbell. Then add up to 3 exercises that would balance my routine with my equipment.`,
+  );
+  return {
+    ...recs,
+    exercises: recs.exercises.map((e) => ({
+      ...e,
+      weight: round(e.weight, unit === "kg" ? 0.5 : 1),
+      sets: Math.min(10, Math.max(1, Math.round(e.sets))),
+      reps: Math.min(100, Math.max(1, Math.round(e.reps))),
+      rest_sec: round(e.rest_sec, 15),
+    })),
+  };
+}
