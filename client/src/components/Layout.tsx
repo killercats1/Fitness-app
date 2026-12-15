@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuthed } from "../session";
 import ModeToggle from "./ModeToggle";
 import FingerprintOffer from "./FingerprintOffer";
@@ -6,12 +6,16 @@ import FingerprintOffer from "./FingerprintOffer";
 export default function Layout() {
   const { profile } = useAuthed();
   const food = profile.mode === "food";
+  const { pathname } = useLocation();
+  // Both coach screens (recommendations and chat) light up the Coach tab.
+  const cls = (to: string) => ({ isActive }: { isActive: boolean }) =>
+    isActive || (to.startsWith("/coach") && pathname.startsWith("/coach")) ? "active" : "";
 
   // The primary log tab follows the mode; the other one is still reachable.
   const links = [
     { to: "/", label: "Today", icon: "◎", end: true },
     food ? { to: "/food", label: "Food", icon: "🍽" } : { to: "/workouts", label: "Workouts", icon: "🏋" },
-    { to: "/coach", label: "Coach", icon: "✦" },
+    { to: "/coach/recommend", label: "Coach", icon: "✦" },
     food ? { to: "/workouts", label: "Workouts", icon: "🏋" } : { to: "/food", label: "Food", icon: "🍽" },
     { to: "/progress", label: "Progress", icon: "📈" },
   ];
@@ -24,7 +28,7 @@ export default function Layout() {
         </NavLink>
         <nav className="topnav" aria-label="Main">
           {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end={l.end}>
+            <NavLink key={l.to} to={l.to} end={l.end} className={cls(l.to)}>
               {l.label}
             </NavLink>
           ))}
@@ -43,7 +47,7 @@ export default function Layout() {
       </main>
       <nav className="bottomnav" aria-label="Main">
         {links.map((l) => (
-          <NavLink key={l.to} to={l.to} end={l.end}>
+          <NavLink key={l.to} to={l.to} end={l.end} className={cls(l.to)}>
             <span aria-hidden>{l.icon}</span>
             {l.label}
           </NavLink>

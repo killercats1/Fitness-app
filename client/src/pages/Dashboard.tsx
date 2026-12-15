@@ -7,6 +7,7 @@ import MacroBars from "../components/MacroBars";
 import Water from "../components/Water";
 import type { Profile, Targets } from "../types";
 import { fmtWeight } from "../units";
+import RecCta from "../components/RecCta";
 
 interface DashboardData {
   date: string;
@@ -131,6 +132,8 @@ export default function Dashboard() {
         </div>
       )}
 
+      <RecCta kind={food ? "food" : "lifts"} />
+
       <div className="grid-dash">
         {food ? calorieCard : trainingCard}
 
@@ -167,6 +170,7 @@ export default function Dashboard() {
             <Link to="/plans" state={{ generate: food ? "meal" : "workout" }} className="btn primary">
               {food ? "Build my meal plan" : "Build my workout plan"}
             </Link>
+            <Link to="/coach/recommend" className="btn">Get recommendations</Link>
             <Link to="/coach" className="btn">Open chat</Link>
           </div>
         </section>

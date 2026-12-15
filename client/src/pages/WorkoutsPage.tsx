@@ -3,18 +3,10 @@ import { api, localDate, prettyDate } from "../api";
 import { useAuthed } from "../session";
 import type { Exercise, Template, Workout, WorkoutExercise } from "../types";
 import { kgToLb, lbToKg, weightUnit } from "../units";
+import { loadSession, saveSession, type Session } from "../workoutSession";
+import RecCta from "../components/RecCta";
 
 type Tab = "routines" | "log" | "history" | "library";
-
-interface Session {
-  name: string;
-  intensity: Workout["intensity"];
-  startedAt: number;
-  plannedMin: number;
-  exercises: (WorkoutExercise & { done: boolean[] })[];
-}
-
-const SESSION_KEY = "fitforge.activeSession";
 
 export default function WorkoutsPage() {
   const { profile } = useAuthed();
@@ -22,10 +14,7 @@ export default function WorkoutsPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [library, setLibrary] = useState<Exercise[]>([]);
   const [history, setHistory] = useState<Workout[]>([]);
-  const [session, setSession] = useState<Session | null>(() => {
-    const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as Session) : null;
-  });
+  const [session, setSession] = useState<Session | null>(loadSession);
   const [flash, setFlash] = useState("");
 
   const loadHistory = useCallback(() => {
@@ -38,10 +27,7 @@ export default function WorkoutsPage() {
     loadHistory();
   }, [loadHistory]);
 
-  useEffect(() => {
-    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    else localStorage.removeItem(SESSION_KEY);
-  }, [session]);
+  useEffect(() => saveSession(session), [session]);
 
   function start(t: Template) {
     setSession({
@@ -76,6 +62,7 @@ export default function WorkoutsPage() {
         <h1>Workouts</h1>
       </div>
       {flash && <div className="notice success" role="status">{flash}</div>}
+      <RecCta kind="lifts" />
       <div className="tabs" role="tablist">
         {[...order, "library" as const].map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, localDate, streamChat } from "../api";
 import { useAuthed } from "../session";
 import Markdown from "../components/Markdown";
+import CoachTabs from "../components/CoachTabs";
 import type { ChatMessage } from "../types";
 
 const SUGGESTIONS = {
@@ -103,6 +104,7 @@ export default function CoachPage() {
 
   return (
     <div className="page coach-page">
+      <CoachTabs />
       <div className="page-head">
         <div>
           <h1>✦ AI Coach</h1>

@@ -18,6 +18,7 @@ You can switch modes at any time from the toggle in the header. The dashboard, n
 | Food log | Per-meal log with date navigation, AI "describe it" estimates, a built-in database of common foods with servings, recent foods, manual entry, and a water tracker |
 | Workouts | 8 routines for home, dumbbells or gym, a live session with set check-off and a timer, manual logging, history, calories burned (MET-based), and a 30-exercise library with form cues |
 | Progress | Weigh-ins (these update your targets automatically), a weight trend chart with a goal line, goal progress, and a workout-consistency chart for the last 8 weeks |
+| AI recommendations | Tell the coach what you normally eat, and it recommends foods: easy swaps for things you already eat, and a full recommended day you can log in one tap. Tell it what you normally lift (weight, sets, reps, how it felt), and it recommends next session's weights, sets and reps, plus exercises to fill gaps. Then start that session directly. Both can be filled in from your own logs, and the latest recommendations are saved |
 | AI plans | Structured 7-day meal plans (with a grocery list) and workout plans (start any day as a live session), all saved to your account |
 
 ### Safety guardrails

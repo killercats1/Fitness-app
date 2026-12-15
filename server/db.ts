@@ -122,6 +122,17 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_messages(user_id, id);
+
+-- AI recommendations from what the user normally eats or lifts (latest per kind is shown).
+CREATE TABLE IF NOT EXISTS recommendations (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('food','lifts')),
+  input      TEXT NOT NULL,
+  result     TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_recs_user_kind ON recommendations(user_id, kind, id);
 `;
 
 export type DB = DatabaseSync;

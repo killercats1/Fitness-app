@@ -132,3 +132,35 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
 }
+
+// ----- AI recommendations from what the user normally eats / lifts -----
+
+export interface FoodRecs {
+  summary: string;
+  usual_day: { calories: number; protein_g: number; carbs_g: number; fat_g: number };
+  swaps: { instead_of: string; try_this: string; calories_saved: number; why: string }[];
+  recommended_day: { meal: Meal; name: string; why: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }[];
+  tips: string[];
+}
+
+export type WeightUnitName = "kg" | "lb";
+
+export interface LiftEntry {
+  name: string;
+  /** In the unit chosen for the request; 0 = bodyweight. */
+  weight: number;
+  sets: number;
+  reps: number;
+}
+
+export interface LiftRecs {
+  summary: string;
+  unit: WeightUnitName;
+  exercises: (LiftEntry & { change: "increase" | "hold" | "decrease" | "new"; rest_sec: number; why: string })[];
+  tips: string[];
+}
+
+export interface SavedRecs {
+  food: { input: { description: string }; result: FoodRecs; created_at: string } | null;
+  lifts: { input: { lifts: LiftEntry[]; unit: WeightUnitName; notes: string }; result: LiftRecs; created_at: string } | null;
+}

@@ -16,6 +16,22 @@ const fakeCoach: CoachImpl = {
   async estimateNutrition() {
     return { items: [{ name: "Egg", calories: 72, protein_g: 6, carbs_g: 0, fat_g: 5 }], note: "" };
   },
+  async recommendFood(_ctx, description) {
+    return {
+      summary: `About: ${description}`,
+      usual_day: { calories: 2400, protein_g: 70, carbs_g: 300, fat_g: 90 },
+      swaps: [{ instead_of: "Soda", try_this: "Sparkling water", calories_saved: 140, why: "Liquid sugar" }],
+      recommended_day: [{ meal: "breakfast", name: "Greek yogurt", why: "Protein", calories: 200, protein_g: 20, carbs_g: 15, fat_g: 5 }],
+      tips: [],
+    };
+  },
+  async recommendLifts(_ctx, lifts) {
+    return {
+      summary: "s",
+      exercises: lifts.map((l) => ({ ...l, change: "increase" as const, weight: l.weight + 5, rest_sec: 90, why: "w" })),
+      tips: [],
+    };
+  },
 };
 
 const profile = {
@@ -205,6 +221,58 @@ describe("coach", () => {
   it("estimates nutrition", async () => {
     const res = await agent.post("/api/coach/estimate").send({ description: "an egg" }).expect(200);
     expect(res.body.items[0].calories).toBe(72);
+  });
+
+  it("recommends foods from what the user normally eats and remembers the latest", async () => {
+    await agent.put("/api/profile").send(profile);
+    await agent.post("/api/coach/recommend/food").send({ description: "" }).expect(400);
+    const res = await agent.post("/api/coach/recommend/food").send({ description: "Cereal, sandwich, pizza, soda" }).expect(200);
+    expect(res.body.swaps[0].try_this).toBe("Sparkling water");
+    const latest = await agent.get("/api/coach/recommend").expect(200);
+    expect(latest.body.food.input.description).toBe("Cereal, sandwich, pizza, soda");
+    expect(latest.body.food.result.usual_day.calories).toBe(2400);
+    expect(latest.body.lifts).toBeNull();
+  });
+
+  it("recommends weights from what the user normally lifts", async () => {
+    await agent.put("/api/profile").send(profile);
+    await agent.post("/api/coach/recommend/lifts").send({ lifts: [] }).expect(400);
+    const res = await agent
+      .post("/api/coach/recommend/lifts")
+      .send({ lifts: [{ name: "Bench Press", weight: 135, sets: 3, reps: 8 }], unit: "lb", notes: "felt easy" })
+      .expect(200);
+    expect(res.body.exercises[0]).toMatchObject({ name: "Bench Press", weight: 140, change: "increase" });
+    expect(res.body.unit).toBe("lb");
+    const latest = await agent.get("/api/coach/recommend").expect(200);
+    expect(latest.body.lifts.input).toMatchObject({ unit: "lb", notes: "felt easy" });
+  });
+
+  it("prefills recommendations from the user's own logs", async () => {
+    await agent.put("/api/profile").send(profile);
+    await agent.post("/api/food").send([
+      { date: "2026-12-13", meal: "breakfast", name: "Oats", calories: 300 },
+      { date: "2026-12-14", meal: "breakfast", name: "Oats", calories: 300 },
+      { date: "2026-12-14", meal: "dinner", name: "Pizza", calories: 800 },
+      { date: "2026-10-01", meal: "lunch", name: "Too old", calories: 100 },
+    ]).expect(201);
+    const food = await agent.get("/api/coach/recommend/prefill?kind=food&date=2026-12-14").expect(200);
+    expect(food.body.description).toBe("Breakfast: Oats (2×)\nDinner: Pizza");
+    expect(food.body.days).toBe(2);
+
+    await agent.post("/api/workouts").send({
+      date: "2026-12-10", name: "Push", duration_min: 45,
+      exercises: [{ name: "Bench Press", sets: 3, reps: 8, weight_kg: 55 }],
+    }).expect(201);
+    await agent.post("/api/workouts").send({
+      date: "2026-12-12", name: "Push", duration_min: 45,
+      exercises: [{ name: "Bench Press", sets: 3, reps: 8, weight_kg: 60 }, { name: "Push-up", sets: 3, reps: 12 }],
+    }).expect(201);
+    const lifts = await agent.get("/api/coach/recommend/prefill?kind=lifts").expect(200);
+    expect(lifts.body.lifts).toEqual([
+      { name: "Bench Press", weight_kg: 60, sets: 3, reps: 8 },
+      { name: "Push-up", weight_kg: 0, sets: 3, reps: 12 },
+    ]);
+    await agent.get("/api/coach/recommend/prefill?kind=nope").expect(400);
   });
 
   it("reports coach failures over SSE without keeping the unanswered message", async () => {
