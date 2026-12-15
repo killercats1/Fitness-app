@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
+import { env } from "./env.js";
 
 /**
  * AI Coach powered by Claude.
@@ -10,17 +11,70 @@ import * as z from "zod/v4";
  * - Nutrition estimation: turns "2 eggs and toast" into loggable food entries.
  */
 
-// Read lazily so a .env loaded at startup is respected.
-const model = () => process.env.COACH_MODEL || "claude-opus-5-5";
-// Server-side refusal fallback: if a request is declined by a safety
-// classifier, the API retries it on an appropriate fallback model.
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+/**
+ * Where the coach gets its API key and model. The server uses its environment
+ * (ANTHROPIC_API_KEY, COACH_MODEL). The phone app has no server, so it calls the
+ * API directly with a key the parent saves in Settings.
+ */
+export interface CoachConfig {
+  /** Returns the API key. Omit to let the SDK find credentials (environment or `ant auth login`). */
+  apiKey?: () => Promise<string | null | undefined>;
+  /** Returns the model to use. */
+  model?: () => Promise<string | null | undefined>;
+  /** Running in a WebView (the phone app) rather than Node. */
+  browser?: boolean;
+  /** Error text when there's no key, when the key is rejected, and when the API can't be reached. */
+  messages?: { noKey: string; badKey: string; offline: string };
+}
 
-let client: Anthropic | null = null;
-function getClient(): Anthropic {
-  // Resolves credentials from ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / `ant auth login`.
-  client ??= new Anthropic();
-  return client;
+const SERVER_MESSAGES = {
+  noKey: "The AI coach isn't configured: set ANTHROPIC_API_KEY on the server.",
+  badKey: "The AI coach isn't configured: set ANTHROPIC_API_KEY on the server.",
+  offline: "Couldn't reach the AI service. Check the server's network connection.",
+};
+
+export const DEFAULT_MODEL = "claude-opus-5-5";
+
+let config: CoachConfig = {};
+let client: { key: string | undefined; client: Anthropic } | null = null;
+
+export function configureCoach(c: CoachConfig): void {
+  config = c;
+  client = null;
+}
+
+const messages = () => config.messages ?? SERVER_MESSAGES;
+
+/** The SDK client and model for one request (read each time, so Settings changes apply at once). */
+async function setup(): Promise<{ client: Anthropic; model: string }> {
+  const model = (await config.model?.()) || env("COACH_MODEL") || DEFAULT_MODEL;
+  const key = config.apiKey ? (await config.apiKey())?.trim() || undefined : undefined;
+  if (config.apiKey && !key) throw new CoachError(messages().noKey, 503);
+  if (!client || client.key !== key) {
+    client = {
+      key,
+      // Without a key option the SDK resolves ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / `ant auth login`.
+      client: new Anthropic(key ? { apiKey: key, dangerouslyAllowBrowser: config.browser } : {}),
+    };
+  }
+  return { client: client.client, model };
+}
+
+/** Check that an API key works. Listing models is free, so this costs nothing. */
+export async function checkApiKey(key: string): Promise<void> {
+  try {
+    await new Anthropic({ apiKey: key.trim(), dangerouslyAllowBrowser: config.browser }).models.list({ limit: 1 });
+  } catch (err) {
+    throw toCoachError(err);
+  }
+}
+
+// Server-side refusal fallback: if a safety classifier declines a request, the API
+// retries it on an appropriate fallback model. Not every model offers it.
+const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
+function fallbackFor(model: string): { betas?: string[]; fallbacks?: "default" } {
+  return FALLBACK_MODELS.has(model) ? { betas: [FALLBACK_BETA], fallbacks: "default" } : {};
 }
 
 export class CoachError extends Error {
@@ -36,23 +90,26 @@ export class CoachError extends Error {
 export function toCoachError(err: unknown): CoachError {
   if (err instanceof CoachError) return err;
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    return new CoachError("The AI coach isn't configured: set ANTHROPIC_API_KEY on the server.", 503);
+    return new CoachError(messages().badKey, 503);
   }
   if (err instanceof Anthropic.RateLimitError) {
     return new CoachError("The AI coach is busy right now. Please try again in a moment.", 429);
   }
   if (err instanceof Anthropic.BadRequestError) {
+    if (/credit balance/i.test(err.message)) {
+      return new CoachError("The Anthropic account behind the AI coach is out of credit. Add credit at console.anthropic.com.", 402);
+    }
     return new CoachError("The AI coach couldn't process that request.", 400);
   }
   if (err instanceof Anthropic.APIConnectionError) {
-    return new CoachError("Couldn't reach the AI service. Check the server's network connection.", 502);
+    return new CoachError(messages().offline, 502);
   }
   if (err instanceof Anthropic.APIError) {
     return new CoachError(`AI service error (${err.status ?? "unknown"}). Please try again.`, 502);
   }
   // Missing credentials throw a plain Error from the client constructor.
   if (err instanceof Error && /api key|apiKey|authToken|credential/i.test(err.message)) {
-    return new CoachError("The AI coach isn't configured: set ANTHROPIC_API_KEY on the server.", 503);
+    return new CoachError(messages().noKey, 503);
   }
   return new CoachError("Something went wrong with the AI coach.", 500);
 }
@@ -124,12 +181,12 @@ export async function streamChat(
   signal?: AbortSignal,
 ): Promise<string> {
   try {
-    const stream = getClient().beta.messages.stream(
+    const { client, model } = await setup();
+    const stream = client.beta.messages.stream(
       {
-        model: model(),
+        model,
         max_tokens: 16000,
-        betas: [FALLBACK_BETA],
-        fallbacks: "default",
+        ...fallbackFor(model),
         output_config: { effort: "low" },
         cache_control: { type: "ephemeral" },
         system: systemPrompt(ctx),
@@ -211,11 +268,11 @@ export async function generatePlan(
       ? `Create a 7-day workout plan (include rest/active-recovery days) for this user. Match their experience level, available equipment and preferred number of training days. Use exercise names a beginner would recognise.`
       : `Create a 7-day meal plan for this user. Each day should land within ~50 kcal of their calorie target and close to their protein target. Respect their diet preference and allergies. Prefer simple, affordable meals with repeated ingredients to keep the grocery list short.`;
   try {
-    const response = await getClient().beta.messages.parse({
-      model: model(),
+    const { client, model } = await setup();
+    const response = await client.beta.messages.parse({
+      model,
       max_tokens: 16000,
-      betas: [FALLBACK_BETA],
-      fallbacks: "default",
+      ...fallbackFor(model),
       output_config: { effort: "medium", format: betaZodOutputFormat(kind === "workout" ? WorkoutPlanSchema : MealPlanSchema) },
       system: systemPrompt(ctx),
       messages: [
@@ -252,11 +309,11 @@ export type NutritionEstimate = z.infer<typeof NutritionSchema>;
 
 export async function estimateNutrition(description: string): Promise<NutritionEstimate> {
   try {
-    const response = await getClient().beta.messages.parse({
-      model: model(),
+    const { client, model } = await setup();
+    const response = await client.beta.messages.parse({
+      model,
       max_tokens: 4000,
-      betas: [FALLBACK_BETA],
-      fallbacks: "default",
+      ...fallbackFor(model),
       output_config: { effort: "low", format: betaZodOutputFormat(NutritionSchema) },
       system:
         "You estimate nutrition for a food log. Split the description into separate food items, assume typical portion sizes when none are given, and return realistic estimates based on standard nutrition databases (USDA). If the text is not food, return an empty items list and explain in note.",
@@ -352,11 +409,11 @@ export type WeightUnit = "kg" | "lb";
 
 async function recommend<T>(ctx: CoachContext, schema: z.ZodType<T>, prompt: string): Promise<T> {
   try {
-    const response = await getClient().beta.messages.parse({
-      model: model(),
+    const { client, model } = await setup();
+    const response = await client.beta.messages.parse({
+      model,
       max_tokens: 16000,
-      betas: [FALLBACK_BETA],
-      fallbacks: "default",
+      ...fallbackFor(model),
       output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
       system: systemPrompt(ctx),
       messages: [{ role: "user", content: prompt }],

@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["client/**", "android/**", "capacitor.config.ts", "package.json", "package-lock.json"]
+    # server/ too: the app runs the backend code in-process.
+    paths: ["client/**", "server/**", "android/**", "capacitor.config.ts", "vite.config.ts", "package.json", "package-lock.json"]
 
 permissions:
   contents: write
@@ -35,7 +36,6 @@ jobs:
       - name: Build web assets and sync into the Android project
         run: npm run android:sync
         env:
-          VITE_DEFAULT_SERVER: ${{ vars.FITFORGE_SERVER_URL }}
           VITE_APP_BUILD: ${{ github.run_number }}
           VITE_UPDATE_REPO: ${{ github.repository }}
       - name: Build APK

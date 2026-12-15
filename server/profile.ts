@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import type { DB } from "./db.js";
+import type { DB } from "./sql.js";
 import { computeTargets, type Targets, type ActivityLevel, type Mode, type Sex } from "./fitness.js";
 
 export interface ProfileRow {

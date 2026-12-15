@@ -49,7 +49,7 @@ jobs:
       - name: Build and publish a new APK if the app changed
         # A merge made by this workflow does not start other workflows on its own, so start it here.
         run: |
-          if gh pr diff "$PR" --repo "$REPO" --name-only | grep -qE '^(client/|android/|capacitor\.config\.ts$|package(-lock)?\.json$)'; then
+          if gh pr diff "$PR" --repo "$REPO" --name-only | grep -qE '^(client/|server/|android/|capacitor\.config\.ts$|vite\.config\.ts$|package(-lock)?\.json$)'; then
             gh workflow run android.yml --repo "$REPO" --ref main
           else
             echo "No app changes; skipping the APK build."

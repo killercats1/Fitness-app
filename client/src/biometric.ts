@@ -1,11 +1,11 @@
 import { AccessControl, NativeBiometric } from "@capgo/capacitor-native-biometric";
-import { api, getServerUrl, isNativeApp } from "./api";
+import { api, isNativeApp } from "./api";
 import type { User } from "./types";
 
 /**
  * Fingerprint sign-in for the Android app.
  *
- * Enabling it asks the server for a long-lived *device credential* (after re-entering
+ * Enabling it asks the app's backend for a long-lived *device credential* (after re-entering
  * the password) and stores that secret in the Android Keystore, encrypted with a key that
  * can only be used after a successful fingerprint check (and is invalidated if a new
  * fingerprint is enrolled). Signing in unlocks it with a fingerprint and exchanges it for
@@ -14,6 +14,8 @@ import type { User } from "./types";
 
 const SECRET_KEY = "fitforge.deviceCredential";
 const MARKER_KEY = "fitforge.biometric";
+/** Markers from older versions name the server they were for; those no longer apply. */
+const HERE = "phone";
 
 /** Non-secret info shown on the sign-in screen ("Sign in as Sam"). */
 export interface BiometricMarker {
@@ -51,10 +53,10 @@ export function getMarker(): BiometricMarker | null {
   }
 }
 
-/** Fingerprint sign-in is set up for the server the app is currently pointed at. */
+/** Fingerprint sign-in is set up on this phone. */
 export function biometricEnabledHere(): BiometricMarker | null {
   const m = getMarker();
-  return m && m.server === getServerUrl() ? m : null;
+  return m && m.server === HERE ? m : null;
 }
 
 /** Whether the phone has a fingerprint (or other biometric) enrolled that we can use. */
@@ -89,17 +91,17 @@ export async function enableBiometric(user: User, password: string): Promise<voi
       maxAttempts: 5,
     });
   } catch (err) {
-    // Nothing was stored on the phone, so don't leave a usable credential on the server.
+    // Nothing was stored behind the fingerprint, so don't leave a usable credential behind.
     await api.del(`/auth/devices/${id}`).catch(() => undefined);
     if (CANCEL_CODES.has(errorCode(err))) throw new BiometricError("Fingerprint setup cancelled.", true);
     throw new BiometricError("Couldn't set up fingerprint sign-in on this phone.");
   }
   // Replace any previous enrolment from this phone.
   const previous = getMarker();
-  if (previous && previous.id !== id && previous.server === getServerUrl()) {
+  if (previous && previous.id !== id && previous.server === HERE) {
     await api.del(`/auth/devices/${previous.id}`).catch(() => undefined);
   }
-  localStorage.setItem(MARKER_KEY, JSON.stringify({ id, email: user.email, name: user.name, server: getServerUrl() } satisfies BiometricMarker));
+  localStorage.setItem(MARKER_KEY, JSON.stringify({ id, email: user.email, name: user.name, server: HERE } satisfies BiometricMarker));
 }
 
 /** Prompt for a fingerprint and sign in. Resolves with the signed-in user. */
@@ -136,13 +138,13 @@ export async function signInWithBiometric(): Promise<User> {
   }
 }
 
-/** Remove the secret and marker from this phone (does not contact the server). */
+/** Remove the secret and marker from this phone (leaves the stored credential). */
 export async function forgetBiometricLocally(): Promise<void> {
   localStorage.removeItem(MARKER_KEY);
   await NativeBiometric.deleteData({ key: SECRET_KEY }).catch(() => undefined);
 }
 
-/** Turn off fingerprint sign-in on this phone and revoke its credential on the server. */
+/** Turn off fingerprint sign-in on this phone and revoke its credential. */
 export async function disableBiometric(): Promise<void> {
   const m = getMarker();
   if (m) await api.del(`/auth/devices/${m.id}`).catch(() => undefined);

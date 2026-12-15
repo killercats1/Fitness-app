@@ -1,6 +1,6 @@
-import { Router } from "express";
+import { Router } from "../router.js";
 import * as z from "zod/v4";
-import type { DB } from "../db.js";
+import type { DB } from "../sql.js";
 import * as realCoach from "../coach.js";
 import { rateLimiter } from "../auth.js";
 import { getProfile, profileSummary, targetsFor, today } from "../profile.js";
@@ -32,7 +32,7 @@ const LiftRecRequest = z.object({
 });
 
 export function coachRoutes(db: DB, coach: CoachImpl = realCoach): Router {
-  const r = Router();
+  const r = new Router();
   // AI calls cost money: cap per-user usage.
   const limit = rateLimiter(40, 60 * 60 * 1000);
   const guard = (userId: number) => limit(`coach:${userId}`);
