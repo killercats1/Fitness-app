@@ -26,7 +26,7 @@ export default function ModeToggle() {
           className={profile.mode === m ? "active" : ""}
           onClick={() => choose(m)}
           disabled={busy}
-          title={m === "food" ? "Food mode: lose weight through diet" : "Workout mode: train to get fit"}
+          title={m === "food" ? "Food mode: eat better" : "Workout mode: train to get fit"}
         >
           {m === "food" ? "🥗 Food" : "💪 Workout"}
         </button>

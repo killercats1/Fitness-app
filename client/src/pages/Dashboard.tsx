@@ -28,13 +28,21 @@ const FOOD_PROMPTS = [
   "Give me 3 high-protein snacks under 200 kcal",
   "How do I stop late-night snacking?",
 ];
+const TEEN_FOOD_PROMPTS = [
+  "What's a good breakfast before school?",
+  "Give me 3 healthy after-school snacks",
+  "How do I drink less soda?",
+];
 const WORKOUT_PROMPTS = [
   "What should I train today based on my week so far?",
   "How do I progress my push-ups?",
   "What should I eat before and after a workout?",
 ];
 
+const TEEN_NOTE_KEY = "fitforge.teenNoteSeen";
+
 export default function Dashboard() {
+  const [teenNoteSeen, setTeenNoteSeen] = useState(() => localStorage.getItem(TEEN_NOTE_KEY) === "1");
   const { user, profile } = useAuthed();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
@@ -71,7 +79,7 @@ export default function Dashboard() {
           value={eaten}
           max={t.calories}
           label={remaining >= 0 ? `${remaining}` : `+${-remaining}`}
-          sublabel={remaining >= 0 ? "kcal left" : "kcal over"}
+          sublabel={t.teen ? (remaining >= 0 ? "kcal to go" : "kcal above") : remaining >= 0 ? "kcal left" : "kcal over"}
         />
         <dl className="stat-list">
           <div><dt>Target</dt><dd>{t.calories} kcal</dd></div>
@@ -120,16 +128,36 @@ export default function Dashboard() {
         <div>
           <h1>{greeting}, {user.name.split(" ")[0]}</h1>
           <p className="muted">
-            {food ? "🥗 Food mode — losing weight through what you eat." : "💪 Workout mode — training to get fitter and stronger."}
+            {food
+              ? t.teen ? "🥗 Food mode — eating well to fuel a growing body." : "🥗 Food mode — losing weight through what you eat."
+              : "💪 Workout mode — training to get fitter and stronger."}
             {data.streak > 0 && <> · 🔥 {data.streak}-day streak</>}
           </p>
         </div>
       </div>
 
-      {t.warnings.length > 0 && (
-        <div className="notice" role="note">
-          {t.warnings.map((w) => <p key={w}>{w}</p>)}
-        </div>
+      {t.teen ? (
+        t.warnings.length > 0 && !teenNoteSeen && (
+          // Information, not a warning: shown until the teen taps "Got it".
+          <div className="notice info" role="note">
+            {t.warnings.map((w) => <p key={w}>{w}</p>)}
+            <button
+              className="btn small"
+              onClick={() => {
+                localStorage.setItem(TEEN_NOTE_KEY, "1");
+                setTeenNoteSeen(true);
+              }}
+            >
+              Got it
+            </button>
+          </div>
+        )
+      ) : (
+        t.warnings.length > 0 && (
+          <div className="notice" role="note">
+            {t.warnings.map((w) => <p key={w}>{w}</p>)}
+          </div>
+        )
       )}
 
       <RecCta kind={food ? "food" : "lifts"} />
@@ -142,13 +170,23 @@ export default function Dashboard() {
             <h2>Weight</h2>
             <Link to="/progress" className="btn small">Log weight</Link>
           </div>
-          <div className="stat-tiles">
-            <div className="tile"><strong>{fmtWeight(profile.weight_kg, units)}</strong><span>current</span></div>
-            <div className="tile"><strong>{fmtWeight(Math.abs(lost), units)}</strong><span>{lost >= 0 ? "lost so far" : "gained so far"}</span></div>
-            <div className="tile"><strong>{fmtWeight(Math.max(0, Math.abs(toGo)), units)}</strong><span>to goal</span></div>
-          </div>
+          {t.teen ? (
+            // Teens: no "lost so far" or "to goal"; weight is tracked, not chased.
+            <div className="stat-tiles">
+              <div className="tile"><strong>{fmtWeight(profile.weight_kg, units)}</strong><span>current</span></div>
+              <div className="tile"><strong>{lost > 0 ? "−" : "+"}{fmtWeight(Math.abs(lost), units)}</strong><span>since you started</span></div>
+            </div>
+          ) : (
+            <div className="stat-tiles">
+              <div className="tile"><strong>{fmtWeight(profile.weight_kg, units)}</strong><span>current</span></div>
+              <div className="tile"><strong>{fmtWeight(Math.abs(lost), units)}</strong><span>{lost >= 0 ? "lost so far" : "gained so far"}</span></div>
+              <div className="tile"><strong>{fmtWeight(Math.max(0, Math.abs(toGo)), units)}</strong><span>to goal</span></div>
+            </div>
+          )}
           <p className="muted small">
-            BMI {t.bmi} ({t.bmi_category})
+            {t.teen
+              ? "Your weight naturally changes as you grow. Focus on habits, not the number."
+              : `BMI ${t.bmi} (${t.bmi_category})`}
             {t.weeks_to_goal ? ` · about ${t.weeks_to_goal} weeks to your goal at this pace` : ""}
           </p>
         </section>
@@ -162,7 +200,7 @@ export default function Dashboard() {
         <section className="card coach-card">
           <h2>✦ Ask your coach</h2>
           <div className="chips">
-            {(food ? FOOD_PROMPTS : WORKOUT_PROMPTS).map((q) => (
+            {(food ? (t.teen ? TEEN_FOOD_PROMPTS : FOOD_PROMPTS) : WORKOUT_PROMPTS).map((q) => (
               <button key={q} className="chip" onClick={() => ask(q)}>{q}</button>
             ))}
           </div>

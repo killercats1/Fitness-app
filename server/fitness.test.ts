@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bmr, computeTargets, caloriesBurned, type BodyStats } from "./fitness.js";
+import { bmr, computeTargets, caloriesBurned, teenEnergyNeeds, TEEN_NO_DEFICIT_NOTE, type BodyStats } from "./fitness.js";
 
 const base: BodyStats = {
   sex: "male", age: 30, height_cm: 180, weight_kg: 90, goal_weight_kg: 80,
@@ -51,5 +51,45 @@ describe("fitness math", () => {
 
   it("estimates calories burned from MET", () => {
     expect(caloriesBurned(8, 75, 30)).toBe(300);
+  });
+});
+
+describe("teens (13–17)", () => {
+  const teen: BodyStats = {
+    sex: "male", age: 15, height_cm: 170, weight_kg: 70, goal_weight_kg: 60,
+    activity_level: "light", mode: "food", weekly_rate_kg: 1,
+  };
+
+  it("uses the IOM teen equations, which include energy for growth", () => {
+    // Boys 9–18: 88.5 − 61.9·age + PA·(26.7·kg + 903·m) + 25
+    expect(teenEnergyNeeds(teen)).toBeCloseTo(88.5 - 61.9 * 15 + 1.065 * (26.7 * 70 + 903 * 1.7) + 25, 6);
+    // Girls 9–18: 135.3 − 30.8·age + PA·(10·kg + 934·m) + 25
+    const girl = { ...teen, sex: "female" as const, age: 14, height_cm: 160, weight_kg: 55, activity_level: "moderate" as const };
+    expect(teenEnergyNeeds(girl)).toBeCloseTo(135.3 - 30.8 * 14 + 1.16 * (10 * 55 + 934 * 1.6) + 25, 6);
+  });
+
+  it("never sets a calorie deficit, even when the goal weight is lower", () => {
+    const t = computeTargets(teen);
+    expect(t.teen).toBe(true);
+    expect(t.daily_adjustment).toBe(0);
+    expect(t.calories).toBe(Math.round(teenEnergyNeeds(teen)));
+    expect(t.goal).toBe("maintain");
+    expect(t.weeks_to_goal).toBeNull();
+    expect(t.warnings).toContain(TEEN_NO_DEFICIT_NOTE);
+    expect(computeTargets({ ...teen, mode: "workout" }).daily_adjustment).toBe(0);
+  });
+
+  it("allows only a small surplus for gaining and skips adult BMI categories", () => {
+    const t = computeTargets({ ...teen, goal_weight_kg: 75, mode: "workout" });
+    expect(t.goal).toBe("gain");
+    expect(t.daily_adjustment).toBe(250);
+    expect(t.protein_g).toBe(Math.round(70 * 1.3));
+    expect(t.bmi_category).toBe("");
+  });
+
+  it("switches to the adult rules at 18", () => {
+    const t = computeTargets({ ...teen, age: 18 });
+    expect(t.teen).toBe(false);
+    expect(t.daily_adjustment).toBeLessThan(0);
   });
 });

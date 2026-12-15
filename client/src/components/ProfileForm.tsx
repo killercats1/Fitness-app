@@ -23,10 +23,10 @@ const DIETS = [
 
 export const DEFAULT_PROFILE: Profile = {
   sex: "female",
-  age: 30,
+  age: 16,
   height_cm: 168,
-  weight_kg: 75,
-  goal_weight_kg: 68,
+  weight_kg: 62,
+  goal_weight_kg: 62,
   activity_level: "light",
   mode: "food",
   weekly_rate_kg: 0.5,
@@ -105,6 +105,8 @@ export default function ProfileForm({
   }
 
   const wu = weightUnit(units);
+  // Under 18: no calorie deficit, so there is no weight-loss pace to pick.
+  const teen = p.age > 0 && p.age < 18;
   const rateOptions = [0.25, 0.5, 0.75, 1].map((kg) => ({
     value: kg,
     label: units === "imperial" ? `${round1(kgToLb(kg))} lb / week` : `${kg} kg / week`,
@@ -120,7 +122,11 @@ export default function ProfileForm({
             <button type="button" className={`mode-card ${p.mode === "food" ? "selected" : ""}`} onClick={() => set("mode", "food")}>
               <span className="mode-emoji">🥗</span>
               <strong>Food mode</strong>
-              <span>Lose weight mainly through what you eat: calorie target, macro tracking, meal plans.</span>
+              <span>
+                {teen
+                  ? "Eat better: smart swaps, meal ideas and food tracking, with energy targets for a growing body."
+                  : "Lose weight mainly through what you eat: calorie target, macro tracking, meal plans."}
+              </span>
             </button>
             <button type="button" className={`mode-card ${p.mode === "workout" ? "selected" : ""}`} onClick={() => set("mode", "workout")}>
               <span className="mode-emoji">💪</span>
@@ -175,15 +181,23 @@ export default function ProfileForm({
             Goal weight ({wu})
             <input type="number" step="0.1" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} required />
           </label>
-          <label>
-            Target pace
-            <select value={p.weekly_rate_kg} onChange={(e) => set("weekly_rate_kg", Number(e.target.value))}>
-              {rateOptions.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}{o.note}</option>
-              ))}
-            </select>
-          </label>
+          {!teen && (
+            <label>
+              Target pace
+              <select value={p.weekly_rate_kg} onChange={(e) => set("weekly_rate_kg", Number(e.target.value))}>
+                {rateOptions.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}{o.note}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
+        {teen && (
+          <p className="teen-note small">
+            🌱 You're under 18, so FitForge won't put you on a diet or a calorie deficit. Your body is still growing.
+            Your targets are what you need to grow, train and feel good, and the coach focuses on healthy habits.
+          </p>
+        )}
         <label>
           Activity level
           <select value={p.activity_level} onChange={(e) => set("activity_level", e.target.value as Profile["activity_level"])}>

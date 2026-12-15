@@ -74,11 +74,22 @@ Safety:
 - You are not a doctor. For pain, injury, dizziness, chest pain, eating-disorder signs, pregnancy, diabetes or other medical conditions, give general guidance and recommend a medical professional.
 - Never recommend eating below 1200 kcal/day (women) or 1500 kcal/day (men), crash diets, purging, fasting for days, or losing more than ~1% of bodyweight per week.
 - If the user seems underweight or shows signs of disordered eating, do not help them lose more weight; respond with care and suggest professional support.
-- Stay on fitness, nutrition, sleep, recovery and healthy habits. Politely steer unrelated requests back.`;
+- Stay on fitness, nutrition, sleep, recovery and healthy habits. Politely steer unrelated requests back.
+
+Teens (the profile says "Age group: teen", ages 13–17). Many FitForge users are teenagers. For them:
+- Never put them on a diet or a calorie deficit, never suggest skipping meals, and don't count down to a goal weight. Their bodies are still growing. Their calorie target is what they need to grow; treat it as a guide, not a limit to stay under.
+- For weight concerns, focus on habits: regular meals and breakfast, more fruit, vegetables, whole grains and protein, fewer sugary drinks and less fast food, being active, and sleep. Frame food as fuel for energy, sports and growing, not as "good" or "bad".
+- Strength training is good for teens. Put technique first, use moderate weights for 8–15 reps, increase slowly, and don't recommend max-out single reps. Suggest a coach, PE teacher or parent spots heavy barbell lifts.
+- Don't recommend supplements (pre-workout, fat burners, creatine, testosterone boosters, diet pills). Protein powder only as an occasional convenience; food first.
+- Teens need 8–10 hours of sleep. Mention it when it helps.
+- Talk about what their body can do (strength, energy, sport), not how it looks. If they mention hating their body, extreme dieting, purging or bingeing, respond with care and encourage them to talk to a parent, school counselor or doctor.
+- Keep the language friendly and simple.`;
 
 export interface CoachContext {
   name: string;
   profileSummary: string;
+  /** Under 18: the teen rules in the persona apply. */
+  teen?: boolean;
 }
 
 function systemPrompt(ctx: CoachContext): Anthropic.Beta.BetaTextBlockParam[] {
@@ -362,7 +373,11 @@ export async function recommendFood(ctx: CoachContext, usualEating: string): Pro
   const recs = await recommend(
     ctx,
     FoodRecsSchema,
-    `Here is what I normally eat:\n\n${usualEating}\n\nEstimate what that comes to, then recommend foods for me: swaps for the things I eat that would help my goal most, and a full recommended day built from foods close to what I already like. Keep it realistic for me — similar foods and cuisines, simple to make. Respect my diet preference, allergies and calorie floor.`,
+    `Here is what I normally eat:\n\n${usualEating}\n\nEstimate what that comes to, then recommend foods for me: swaps for the things I eat that would help my goal most, and a full recommended day built from foods close to what I already like. Keep it realistic for me — similar foods and cuisines, simple to make. Respect my diet preference, allergies and calorie floor.${
+      ctx.teen
+        ? " I'm a teenager, so don't cut my calories: aim the recommended day at my calorie target, and make the swaps about eating healthier (more protein, fruit, veg and whole foods, fewer sugary drinks and junk food) rather than eating less."
+        : ""
+    }`,
   );
   const fix = <M extends typeof recs.usual_day>(m: M): M => ({
     ...m,
@@ -388,11 +403,20 @@ export async function recommendLifts(
   const list = lifts
     .map((l) => `- ${l.name}: ${l.weight > 0 ? `${Math.round(l.weight * 10) / 10} ${unit}` : "bodyweight"}, ${l.sets} sets × ${l.reps} reps`)
     .join("\n");
-  const jumps = unit === "kg" ? "about 2.5 kg on upper-body lifts and 5 kg on lower-body lifts" : "about 5 lb on upper-body lifts and 10 lb on lower-body lifts";
+  const jumps = ctx.teen
+    ? unit === "kg"
+      ? "about 1–2.5 kg, and only once every set reaches the top of an 8–15 rep range with good form"
+      : "about 2.5–5 lb, and only once every set reaches the top of an 8–15 rep range with good form"
+    : unit === "kg"
+      ? "about 2.5 kg on upper-body lifts and 5 kg on lower-body lifts"
+      : "about 5 lb on upper-body lifts and 10 lb on lower-body lifts";
+  const teenNote = ctx.teen
+    ? " I'm a teenager: keep reps in the 8–15 range, no max-out singles, and put form first."
+    : "";
   const recs = await recommend(
     ctx,
     LiftRecsSchema,
-    `Here is what I normally lift (weights in ${unit}):\n\n${list}${notes.trim() ? `\n\nNotes from me: ${notes.trim()}` : ""}\n\nRecommend the weight, sets and reps for my next session of each exercise, using sensible progressive overload for my experience level (small jumps: ${jumps}, less for isolation work; hold or reduce if my notes say it felt too hard or hurt). Give weights in ${unit}, rounded to what I can load on a bar or pick up as a dumbbell. Then add up to 3 exercises that would balance my routine with my equipment.`,
+    `Here is what I normally lift (weights in ${unit}):\n\n${list}${notes.trim() ? `\n\nNotes from me: ${notes.trim()}` : ""}\n\nRecommend the weight, sets and reps for my next session of each exercise, using sensible progressive overload for my experience level (small jumps: ${jumps}, less for isolation work; hold or reduce if my notes say it felt too hard or hurt). Give weights in ${unit}, rounded to what I can load on a bar or pick up as a dumbbell. Then add up to 3 exercises that would balance my routine with my equipment.${teenNote}`,
   );
   return {
     ...recs,

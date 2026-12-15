@@ -28,10 +28,18 @@ export default function SettingsPage() {
           <div className="tile"><strong>{targets.carbs_g} g</strong><span>carbs</span></div>
           <div className="tile"><strong>{targets.fat_g} g</strong><span>fat</span></div>
         </div>
-        <p className="muted small">
-          Resting metabolism {targets.bmr} kcal · maintenance {targets.tdee} kcal · daily {targets.daily_adjustment < 0 ? "deficit" : "adjustment"} {targets.daily_adjustment} kcal.
-          Targets use the Mifflin-St Jeor equation and update automatically when you log a new weight.
-        </p>
+        {targets.teen ? (
+          <p className="muted small">
+            Daily energy needs {targets.tdee} kcal, including energy for growing{targets.daily_adjustment > 0 ? `, plus ${targets.daily_adjustment} kcal for building muscle` : ""}.
+            Under 18, targets use the Institute of Medicine equations for ages 9–18 and never include a calorie deficit.
+            They update automatically when you log a new weight.
+          </p>
+        ) : (
+          <p className="muted small">
+            Resting metabolism {targets.bmr} kcal · maintenance {targets.tdee} kcal · daily {targets.daily_adjustment < 0 ? "deficit" : "adjustment"} {targets.daily_adjustment} kcal.
+            Targets use the Mifflin-St Jeor equation and update automatically when you log a new weight.
+          </p>
+        )}
       </section>
 
       <section className="card">

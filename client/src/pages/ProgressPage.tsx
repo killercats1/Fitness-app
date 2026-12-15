@@ -71,8 +71,8 @@ export default function ProgressPage() {
       <div className="stat-tiles wide">
         <div className="tile"><strong>{fmtWeight(profile.weight_kg, profile.units)}</strong><span>current</span></div>
         <div className="tile"><strong>{change <= 0 ? "−" : "+"}{fmtWeight(Math.abs(change), profile.units)}</strong><span>since start</span></div>
-        <div className="tile"><strong>{fmtWeight(profile.goal_weight_kg, profile.units)}</strong><span>goal</span></div>
-        <div className="tile"><strong>{targets.bmi}</strong><span>BMI · {targets.bmi_category}</span></div>
+        {!targets.teen && <div className="tile"><strong>{fmtWeight(profile.goal_weight_kg, profile.units)}</strong><span>goal</span></div>}
+        {!targets.teen && <div className="tile"><strong>{targets.bmi}</strong><span>BMI · {targets.bmi_category}</span></div>}
       </div>
       {targets.goal === "lose" && (
         <section className="card">
@@ -83,7 +83,7 @@ export default function ProgressPage() {
       <div className="grid-2col">
         <section className="card">
           <h2>Weight trend</h2>
-          <WeightChart points={weights} goalKg={profile.goal_weight_kg} units={profile.units} />
+          <WeightChart points={weights} goalKg={targets.teen ? undefined : profile.goal_weight_kg} units={profile.units} />
         </section>
         <section className="card stack">
           <h2>Log weight</h2>

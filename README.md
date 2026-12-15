@@ -21,9 +21,24 @@ You can switch modes at any time from the toggle in the header. The dashboard, n
 | AI recommendations | Tell the coach what you normally eat, and it recommends foods: easy swaps for things you already eat, and a full recommended day you can log in one tap. Tell it what you normally lift (weight, sets, reps, how it felt), and it recommends next session's weights, sets and reps, plus exercises to fill gaps. Then start that session directly. Both can be filled in from your own logs, and the latest recommendations are saved |
 | AI plans | Structured 7-day meal plans (with a grocery list) and workout plans (start any day as a live session), all saved to your account |
 
+### Built for teens (13–17)
+
+FitForge is for ages 13 and up, and anyone under 18 gets teen rules:
+
+- **No dieting.** Teens never get a calorie deficit or a weight-loss pace, even with a lower goal weight. Their target is their energy needs from the Institute of Medicine equations for ages 9–18, which include energy for growth. Workout mode can add a small 250 kcal surplus for building muscle.
+- **No weight-chasing.** No adult BMI categories (teens need age-and-sex percentiles), no "lost so far", "to goal" or goal line, and no red "over" when they eat above target.
+- **Teen-safe coaching.** The AI coach follows extra rules for teens:
+  - It focuses on habits, not cutting.
+  - Its strength advice is form first, 8–15 reps, small increases and no max-out singles.
+  - It recommends no supplements.
+  - It reminds them to get 8–10 hours of sleep.
+  - It talks about what their body can do rather than how it looks.
+  - If they mention eating-disorder warning signs, it points them to a parent, counselor or doctor.
+- These choices follow the American Academy of Pediatrics' guidance on preventing obesity and eating disorders in teens, which discourages dieting and weight talk.
+
 ### Safety guardrails
 
-- Calorie targets never go below 1,200 kcal (women) or 1,500 kcal (men).
+- Adults: calorie targets never go below 1,200 kcal (women) or 1,500 kcal (men).
 - The weekly loss pace is capped at about 1% of bodyweight, and at 0.5 kg/week in Workout mode.
 - No deficit is set if BMI is already under 18.5.
 - The coach's system prompt forbids crash diets and handles signs of disordered eating carefully. It also points users to professionals for medical issues.
