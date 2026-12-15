@@ -10,6 +10,7 @@ import CoachPage from "./pages/CoachPage";
 import PlansPage from "./pages/PlansPage";
 import ProgressPage from "./pages/ProgressPage";
 import SettingsPage from "./pages/SettingsPage";
+import UpdateBanner from "./components/UpdateBanner";
 
 function Routed() {
   const { loading, user, profile } = useSession();
@@ -55,6 +56,7 @@ function Routed() {
 export default function App() {
   return (
     <SessionProvider>
+      <UpdateBanner />
       <Routed />
     </SessionProvider>
   );

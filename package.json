@@ -8,6 +8,7 @@
     "dev:client": "vite",
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "NODE_ENV=production node --disable-warning=ExperimentalWarning dist/server/index.js",
+    "serve:auto": "node scripts/autoupdate.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning vitest run",
     "android:sync": "vite build && cap sync android",

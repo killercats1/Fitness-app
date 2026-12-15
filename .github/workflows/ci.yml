@@ -1,0 +1,56 @@
+name: CI
+
+# Checks every pull request. Pull requests from Claude's branches (claude/...) are merged into
+# main automatically once the checks pass, and a new APK is built and published when the app changed.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  automerge:
+    needs: check
+    if: >-
+      startsWith(github.head_ref, 'claude/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Merge into main
+        # --match-head-commit: only merge the exact commit that just passed the checks.
+        run: gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "${{ github.event.pull_request.head.sha }}"
+      - name: Build and publish a new APK if the app changed
+        # A merge made by this workflow does not start other workflows on its own, so start it here.
+        run: |
+          if gh pr diff "$PR" --repo "$REPO" --name-only | grep -qE '^(client/|android/|capacitor\.config\.ts$|package(-lock)?\.json$)'; then
+            gh workflow run android.yml --repo "$REPO" --ref main
+          else
+            echo "No app changes; skipping the APK build."
+          fi

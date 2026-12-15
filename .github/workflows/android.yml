@@ -1,14 +1,26 @@
 name: Android APK
 
+# Builds the APK and publishes it as the newest GitHub Release, so it can always be downloaded from
+# https://github.com/<owner>/<repo>/releases/latest/download/FitForge.apk
+# and the app itself offers the update.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths: ["client/**", "android/**", "capacitor.config.ts", "package.json", "package-lock.json"]
 
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      APP_BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,10 +36,24 @@ jobs:
         run: npm run android:sync
         env:
           VITE_DEFAULT_SERVER: ${{ vars.FITFORGE_SERVER_URL }}
-      - name: Build debug APK
+          VITE_APP_BUILD: ${{ github.run_number }}
+          VITE_UPDATE_REPO: ${{ github.repository }}
+      - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk FitForge.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: FitForge-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: FitForge-apk
+          path: FitForge.apk
+      - name: Publish as the latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$APP_BUILD" FitForge.apk \
+            --target "$GITHUB_SHA" --latest \
+            --title "FitForge build $APP_BUILD" \
+            --notes "Download FitForge.apk on your phone and open it to install over the current app. Changes: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}"
+          # Keep only the five newest builds.
+          gh release list --limit 100 --json tagName --jq '.[5:][].tagName' | xargs -r -n1 gh release delete --cleanup-tag --yes
