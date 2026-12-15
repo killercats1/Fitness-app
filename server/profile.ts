@@ -19,6 +19,8 @@ export interface ProfileRow {
   allergies: string;
   units: "metric" | "imperial";
   water_goal_ml: number;
+  /** Under 18 only: a parent approved gentle weight loss. */
+  teen_weight_loss: boolean;
 }
 
 export const ProfileInput = z.object({
@@ -39,13 +41,17 @@ export const ProfileInput = z.object({
   allergies: z.string().max(200).default(""),
   units: z.enum(["metric", "imperial"]).default("metric"),
   water_goal_ml: z.number().int().min(500).max(6000).default(2500),
+  teen_weight_loss: z.boolean().default(false),
 });
 export type ProfileInputT = z.infer<typeof ProfileInput>;
 
 const COLUMNS = Object.keys(ProfileInput.shape) as (keyof ProfileInputT)[];
 
 export function getProfile(db: DB, userId: number): ProfileRow | undefined {
-  return db.prepare("SELECT * FROM profiles WHERE user_id = ?").get(userId) as ProfileRow | undefined;
+  const row = db.prepare("SELECT * FROM profiles WHERE user_id = ?").get(userId) as
+    | (Omit<ProfileRow, "teen_weight_loss"> & { teen_weight_loss: number; updated_at?: string })
+    | undefined;
+  return row ? { ...row, teen_weight_loss: row.teen_weight_loss === 1 } : undefined;
 }
 
 export function saveProfile(db: DB, userId: number, p: ProfileInputT): void {
@@ -54,7 +60,7 @@ export function saveProfile(db: DB, userId: number, p: ProfileInputT): void {
   db.prepare(
     `INSERT INTO profiles (user_id, ${COLUMNS.join(", ")}) VALUES (?, ${placeholders})
      ON CONFLICT(user_id) DO UPDATE SET ${updates}, updated_at = datetime('now')`,
-  ).run(userId, ...COLUMNS.map((c) => p[c] as string | number));
+  ).run(userId, ...COLUMNS.map((c) => (typeof p[c] === "boolean" ? (p[c] ? 1 : 0) : (p[c] as string | number))));
 }
 
 export function targetsFor(p: ProfileRow): Targets {
@@ -91,11 +97,18 @@ export function profileSummary(db: DB, userId: number, date: string): string {
     .prepare("SELECT date, weight_kg FROM weight_entries WHERE user_id = ? ORDER BY date DESC LIMIT 5")
     .all(userId) as { date: string; weight_kg: number }[];
 
-  const foodMode = t.teen
-    ? "Food mode (eat healthier; teens never get a calorie deficit)"
-    : "Food mode (lose weight mainly through diet)";
+  const foodMode = !t.teen
+    ? "Food mode (lose weight mainly through diet)"
+    : t.teen_weight_loss
+      ? "Food mode (parent-approved gentle weight loss)"
+      : "Food mode (eat healthier; no calorie deficit)";
   const lines = [
-    ...(t.teen ? ["Age group: teen (under 18). Follow the teen rules."] : []),
+    ...(t.teen
+      ? [
+          "Age group: teen (under 18). Follow the teen rules.",
+          `Parent-approved weight loss: ${t.teen_weight_loss ? "on (the calorie target below includes a gentle deficit)" : "off"}.`,
+        ]
+      : []),
     `Current mode: ${p.mode === "food" ? foodMode : "Workout mode (training focused)"}`,
     `Sex: ${p.sex}, age ${p.age}, height ${p.height_cm} cm, weight ${p.weight_kg} kg, goal weight ${p.goal_weight_kg} kg (goal: ${t.goal}).`,
     `${t.teen ? "" : `BMI ${t.bmi} (${t.bmi_category}). `}Activity: ${p.activity_level}. Preferred units: ${p.units}.`,

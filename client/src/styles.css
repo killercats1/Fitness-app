@@ -549,3 +549,6 @@ input.tiny { min-height: 2.1rem; }
 .teen-note { margin: 0.75rem 0 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: var(--accent-soft); color: var(--text); line-height: 1.45; }
 .notice.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
 .notice.info .btn { margin-top: 0.6rem; }
+.teen-note p { margin: 0; }
+.teen-approve { display: flex; flex-direction: row; gap: 0.6rem; align-items: flex-start; margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); font-weight: normal; cursor: pointer; }
+.teen-approve input { width: 1.15rem; height: 1.15rem; min-height: 0; margin-top: 0.1rem; flex-shrink: 0; accent-color: var(--accent); }

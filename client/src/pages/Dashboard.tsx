@@ -42,7 +42,7 @@ const WORKOUT_PROMPTS = [
 const TEEN_NOTE_KEY = "fitforge.teenNoteSeen";
 
 export default function Dashboard() {
-  const [teenNoteSeen, setTeenNoteSeen] = useState(() => localStorage.getItem(TEEN_NOTE_KEY) === "1");
+  const [teenNoteSeen, setTeenNoteSeen] = useState(() => localStorage.getItem(TEEN_NOTE_KEY) ?? "");
   const { user, profile } = useAuthed();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
@@ -58,6 +58,8 @@ export default function Dashboard() {
   if (!data) return <div className="splash">Loading…</div>;
 
   const t = data.targets;
+  // A teen without a parent-approved weight-loss plan: no deficit, no countdown, no "over".
+  const growOnly = t.teen && !t.teen_weight_loss;
   const units = profile.units;
   const eaten = Math.round(data.totals.calories);
   const remaining = t.calories - eaten;
@@ -79,7 +81,7 @@ export default function Dashboard() {
           value={eaten}
           max={t.calories}
           label={remaining >= 0 ? `${remaining}` : `+${-remaining}`}
-          sublabel={t.teen ? (remaining >= 0 ? "kcal to go" : "kcal above") : remaining >= 0 ? "kcal left" : "kcal over"}
+          sublabel={growOnly ? (remaining >= 0 ? "kcal to go" : "kcal above") : remaining >= 0 ? "kcal left" : "kcal over"}
         />
         <dl className="stat-list">
           <div><dt>Target</dt><dd>{t.calories} kcal</dd></div>
@@ -129,7 +131,11 @@ export default function Dashboard() {
           <h1>{greeting}, {user.name.split(" ")[0]}</h1>
           <p className="muted">
             {food
-              ? t.teen ? "🥗 Food mode — eating well to fuel a growing body." : "🥗 Food mode — losing weight through what you eat."
+              ? growOnly
+                ? "🥗 Food mode — eating well to fuel a growing body."
+                : t.teen
+                  ? "🥗 Food mode — parent-approved, gentle weight loss."
+                  : "🥗 Food mode — losing weight through what you eat."
               : "💪 Workout mode — training to get fitter and stronger."}
             {data.streak > 0 && <> · 🔥 {data.streak}-day streak</>}
           </p>
@@ -137,15 +143,16 @@ export default function Dashboard() {
       </div>
 
       {t.teen ? (
-        t.warnings.length > 0 && !teenNoteSeen && (
+        t.warnings.length > 0 && teenNoteSeen !== t.warnings.join(" ") && (
           // Information, not a warning: shown until the teen taps "Got it".
           <div className="notice info" role="note">
             {t.warnings.map((w) => <p key={w}>{w}</p>)}
             <button
               className="btn small"
               onClick={() => {
-                localStorage.setItem(TEEN_NOTE_KEY, "1");
-                setTeenNoteSeen(true);
+                // Remember which note was dismissed, so a new one (e.g. after a parent changes the plan) still shows.
+                localStorage.setItem(TEEN_NOTE_KEY, t.warnings.join(" "));
+                setTeenNoteSeen(t.warnings.join(" "));
               }}
             >
               Got it
@@ -170,8 +177,8 @@ export default function Dashboard() {
             <h2>Weight</h2>
             <Link to="/progress" className="btn small">Log weight</Link>
           </div>
-          {t.teen ? (
-            // Teens: no "lost so far" or "to goal"; weight is tracked, not chased.
+          {growOnly ? (
+            // Teens without a weight-loss plan: no "lost so far" or "to goal"; weight is tracked, not chased.
             <div className="stat-tiles">
               <div className="tile"><strong>{fmtWeight(profile.weight_kg, units)}</strong><span>current</span></div>
               <div className="tile"><strong>{lost > 0 ? "−" : "+"}{fmtWeight(Math.abs(lost), units)}</strong><span>since you started</span></div>
@@ -184,9 +191,11 @@ export default function Dashboard() {
             </div>
           )}
           <p className="muted small">
-            {t.teen
+            {growOnly
               ? "Your weight naturally changes as you grow. Focus on habits, not the number."
-              : `BMI ${t.bmi} (${t.bmi_category})`}
+              : t.teen
+                ? "Parent-approved plan at a gentle pace"
+                : `BMI ${t.bmi} (${t.bmi_category})`}
             {t.weeks_to_goal ? ` · about ${t.weeks_to_goal} weeks to your goal at this pace` : ""}
           </p>
         </section>
@@ -200,7 +209,7 @@ export default function Dashboard() {
         <section className="card coach-card">
           <h2>✦ Ask your coach</h2>
           <div className="chips">
-            {(food ? (t.teen ? TEEN_FOOD_PROMPTS : FOOD_PROMPTS) : WORKOUT_PROMPTS).map((q) => (
+            {(food ? (growOnly ? TEEN_FOOD_PROMPTS : FOOD_PROMPTS) : WORKOUT_PROMPTS).map((q) => (
               <button key={q} className="chip" onClick={() => ask(q)}>{q}</button>
             ))}
           </div>

@@ -162,7 +162,7 @@ function FoodRecommender({ initial }: { initial: SavedRecs["food"] }) {
               </div>
               <span className="compare-arrow" aria-hidden>→</span>
               <div>
-                <span className="muted small">{targets.teen ? "What you need" : "Your target"}</span>
+                <span className="muted small">{targets.teen && !targets.teen_weight_loss ? "What you need" : "Your target"}</span>
                 <strong>{targets.calories.toLocaleString()} kcal</strong>
                 <span className="small">{targets.protein_g} g protein</span>
               </div>
@@ -182,7 +182,7 @@ function FoodRecommender({ initial }: { initial: SavedRecs["food"] }) {
                       <span aria-hidden>→</span>
                       <strong>{s.try_this}</strong>
                       {/* Teens get swaps for eating better, not for eating less, so no calorie badge. */}
-                      {!targets.teen && s.calories_saved !== 0 && (
+                      {!(targets.teen && !targets.teen_weight_loss) && s.calories_saved !== 0 && (
                         <span className={`badge ${s.calories_saved > 0 ? "good" : ""}`}>
                           {s.calories_saved > 0 ? `−${s.calories_saved}` : `+${-s.calories_saved}`} kcal
                         </span>

@@ -21,6 +21,7 @@ function defaultMeal(): Meal {
 
 export default function FoodPage() {
   const { targets, profile } = useAuthed();
+  const growOnly = targets.teen && !targets.teen_weight_loss;
   const [date, setDate] = useState(localDate());
   const [entries, setEntries] = useState<FoodEntry[]>([]);
   const [water, setWater] = useState(0);
@@ -81,9 +82,9 @@ export default function FoodPage() {
       <section className="card summary-bar">
         <div className="big-number">
           {/* Teens' targets are what they need to grow, so going above isn't flagged in red. */}
-          <strong className={remaining < 0 && !targets.teen ? "over" : ""}>{Math.abs(remaining)}</strong>
+          <strong className={remaining < 0 && !growOnly ? "over" : ""}>{Math.abs(remaining)}</strong>
           <span>
-            kcal {targets.teen ? (remaining >= 0 ? "to go" : "above") : remaining >= 0 ? "left" : "over"} · {Math.round(totals.calories)} of {targets.calories}
+            kcal {growOnly ? (remaining >= 0 ? "to go" : "above") : remaining >= 0 ? "left" : "over"} · {Math.round(totals.calories)} of {targets.calories}
           </span>
         </div>
         <MacroBars

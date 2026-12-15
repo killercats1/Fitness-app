@@ -3,8 +3,7 @@ import * as z from "zod/v4";
 import type { DB } from "../db.js";
 import * as realCoach from "../coach.js";
 import { rateLimiter } from "../auth.js";
-import { getProfile, profileSummary, today } from "../profile.js";
-import { isTeen } from "../fitness.js";
+import { getProfile, profileSummary, targetsFor, today } from "../profile.js";
 
 export type CoachImpl = Pick<
   typeof realCoach,
@@ -40,7 +39,9 @@ export function coachRoutes(db: DB, coach: CoachImpl = realCoach): Router {
 
   const ctxFor = (userId: number, name: string, date: string) => {
     const p = getProfile(db, userId);
-    return { name, profileSummary: profileSummary(db, userId, date), teen: p ? isTeen(p.age) : false };
+    const t = p ? targetsFor(p) : null;
+    // teenWeightLoss means a deficit is actually in effect (approval alone may not allow one).
+    return { name, profileSummary: profileSummary(db, userId, date), teen: Boolean(t?.teen), teenWeightLoss: Boolean(t?.teen_weight_loss) };
   };
 
   r.get("/chat", (req, res) => {

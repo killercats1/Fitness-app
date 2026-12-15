@@ -23,11 +23,15 @@ export interface BodyStats {
   activity_level: ActivityLevel;
   mode: Mode;
   weekly_rate_kg: number;
+  /** Under 18 only: a parent or guardian approved gentle weight loss. */
+  teen_weight_loss?: boolean;
 }
 
 export interface Targets {
   /** Under 18: targets come from the teen equations and never include a calorie deficit. */
   teen: boolean;
+  /** A teen on a parent-approved weight-loss plan (a gentle deficit is in effect). */
+  teen_weight_loss: boolean;
   bmr: number;
   tdee: number;
   calories: number;
@@ -91,31 +95,73 @@ export function teenEnergyNeeds(s: Pick<BodyStats, "sex" | "age" | "height_cm" |
 }
 
 export const TEEN_NO_DEFICIT_NOTE =
-  "You're under 18, so FitForge won't put you on a calorie deficit: your body is still growing and needs the energy. " +
-  "Your plan focuses on eating well and staying active instead, which helps your weight settle in a healthy way as you grow. " +
-  "If you're worried about your weight, talk to a parent or your doctor.";
+  "You're under 18, so FitForge doesn't put you on a calorie deficit unless a parent turns on weight loss. " +
+  "Your plan focuses on eating well and staying active, which helps your weight settle in a healthy way as you grow. " +
+  "A parent or guardian can turn on gentle weight loss in Settings.";
 
-/** Teens: eat to grow. Only a small surplus for building muscle; never a deficit. */
+/** Teen weight loss (parent-approved): at most ~1 lb a week. */
+export const TEEN_MAX_RATE_KG = 0.45;
+
+/**
+ * Lowest daily intake FitForge sets for a teen: the Dietary Guidelines for Americans 2020–2025
+ * estimate for a *sedentary* teen of that age and sex, so a deficit never undercuts what a growing body needs at rest.
+ */
+export function teenCalorieFloor(sex: Sex, age: number): number {
+  if (sex === "female") return age <= 13 ? 1600 : 1800;
+  if (age <= 14) return 2000;
+  return age === 15 ? 2200 : 2400;
+}
+
+/**
+ * Teens: eat to grow. A small surplus for building muscle; a deficit only when a parent has
+ * approved weight loss, and then a gentle one with a higher floor than adults get.
+ */
 function computeTeenTargets(s: BodyStats): Targets {
   const warnings: string[] = [];
   const needs = teenEnergyNeeds(s);
   const bmiValue = bmi(s.weight_kg, s.height_cm);
   const diff = s.goal_weight_kg - s.weight_kg;
   let goal: Targets["goal"] = Math.abs(diff) < 0.5 ? "maintain" : diff < 0 ? "lose" : "gain";
+  const approved = Boolean(s.teen_weight_loss);
   let adjustment = 0;
-  if (goal === "lose") {
+  let weightLoss = false;
+  if (goal === "lose" && !approved) {
     warnings.push(TEEN_NO_DEFICIT_NOTE);
     goal = "maintain";
+  } else if (goal === "lose" && bmiValue < 18.5) {
+    warnings.push("Your weight is already on the low side, so FitForge won't set a calorie deficit. Please check with a doctor.");
+    goal = "maintain";
+  } else if (goal === "lose") {
+    const floor = teenCalorieFloor(s.sex, s.age);
+    const rate = Math.min(Math.max(s.weekly_rate_kg, 0.1), TEEN_MAX_RATE_KG, s.weight_kg * 0.01);
+    const wanted = (rate * KCAL_PER_KG) / 7;
+    adjustment = -Math.min(wanted, Math.max(0, needs - floor));
+    if (adjustment > -50) {
+      adjustment = 0;
+      goal = "maintain";
+      warnings.push(
+        `Your energy needs are already close to the ${floor} kcal minimum for your age, so FitForge keeps calories steady. ` +
+          "Being more active is the safest way to make progress. Check with a doctor for more help.",
+      );
+    } else {
+      weightLoss = true;
+      warnings.push(
+        `Parent-approved weight loss is on: a gentle pace of up to 1 lb (0.45 kg) a week, never below ${floor} kcal a day, ` +
+          "so growth isn't affected. Check in with your pediatrician along the way.",
+      );
+    }
   } else if (goal === "gain") {
     adjustment = 250; // a modest surplus, paired with strength training, builds muscle rather than fat
   }
   const calories = needs + adjustment;
-  // Protein: above the teen RDA (0.85 g/kg) to support growth and training, without going overboard.
-  const protein_g = s.weight_kg * (s.mode === "workout" || goal === "gain" ? 1.3 : 1.0);
+  // Protein: above the teen RDA (0.85 g/kg) to support growth, more when training or losing weight.
+  const protein_g = s.weight_kg * (s.mode === "workout" || goal !== "maintain" ? 1.3 : 1.0);
   const fat_g = (calories * 0.3) / 9; // AMDR for ages 4–18: 25–35% of calories
   const carbs_g = Math.max(0, (calories - protein_g * 4 - fat_g * 9) / 4);
+  const weeks_to_goal = weightLoss ? Math.ceil(Math.abs(diff) / ((-adjustment * 7) / KCAL_PER_KG)) : null;
   return {
     teen: true,
+    teen_weight_loss: weightLoss,
     bmr: Math.round(bmr(s)),
     tdee: Math.round(needs),
     calories: Math.round(calories),
@@ -126,8 +172,8 @@ function computeTeenTargets(s: BodyStats): Targets {
     // Adult BMI categories don't apply to teens (they need age-and-sex percentiles), so none is given.
     bmi_category: "",
     goal,
-    daily_adjustment: adjustment,
-    weeks_to_goal: null,
+    daily_adjustment: Math.round(adjustment),
+    weeks_to_goal,
     warnings,
   };
 }
@@ -191,6 +237,7 @@ export function computeTargets(s: BodyStats): Targets {
 
   return {
     teen: false,
+    teen_weight_loss: false,
     bmr: Math.round(restingRate),
     tdee: Math.round(tdee),
     calories: Math.round(calories),

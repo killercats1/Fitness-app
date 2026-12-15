@@ -129,7 +129,7 @@ export default function CoachPage() {
               Hi {user.name.split(" ")[0]}! I'm Forge, your coach. You're in <strong>{profile.mode === "food" ? "Food" : "Workout"} mode</strong>. Ask me anything, or try one of these:
             </p>
             <div className="chips">
-              {SUGGESTIONS[profile.mode === "food" && targets.teen ? "teenFood" : profile.mode].map((s) => (
+              {SUGGESTIONS[profile.mode === "food" && targets.teen && !targets.teen_weight_loss ? "teenFood" : profile.mode].map((s) => (
                 <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
               ))}
             </div>
