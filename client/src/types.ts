@@ -26,6 +26,8 @@ export interface Profile {
 }
 
 export interface Targets {
+  /** Under 18: teen energy equations, never a calorie deficit, no adult BMI category. */
+  teen: boolean;
   bmr: number;
   tdee: number;
   calories: number;

@@ -13,10 +13,10 @@ const H = 220;
 const PAD = { top: 16, right: 16, bottom: 28, left: 44 };
 
 /**
- * Single-series weight trend line with a dashed goal reference line,
+ * Single-series weight trend line with an optional dashed goal reference line,
  * a crosshair + tooltip on hover, and a table fallback for screen readers.
  */
-export default function WeightChart({ points, goalKg, units }: { points: Point[]; goalKg: number; units: Units }) {
+export default function WeightChart({ points, goalKg, units }: { points: Point[]; goalKg?: number; units: Units }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
@@ -24,9 +24,11 @@ export default function WeightChart({ points, goalKg, units }: { points: Point[]
     if (points.length === 0) return null;
     const times = points.map((p) => new Date(`${p.date}T12:00:00`).getTime());
     const values = points.map((p) => weightValue(p.weight_kg, units));
-    const goal = weightValue(goalKg, units);
-    let lo = Math.min(...values, goal);
-    let hi = Math.max(...values, goal);
+    // No goal line when goalKg is omitted (teens track weight without chasing a number).
+    const goal = goalKg === undefined ? null : weightValue(goalKg, units);
+    const range = goal === null ? values : [...values, goal];
+    let lo = Math.min(...range);
+    let hi = Math.max(...range);
     const padV = Math.max((hi - lo) * 0.1, 1);
     lo = Math.floor(lo - padV);
     hi = Math.ceil(hi + padV);
@@ -39,7 +41,7 @@ export default function WeightChart({ points, goalKg, units }: { points: Point[]
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(Math.round(v * 10) / 10);
     const xs = times.map(x);
     const ys = values.map(y);
-    return { xs, ys, values, goalY: y(goal), ticks, y, single: points.length === 1 };
+    return { xs, ys, values, goalY: goal === null ? null : y(goal), ticks, y, single: points.length === 1 };
   }, [points, goalKg, units]);
 
   if (!geo) return <p className="muted">Log your weight to see your trend.</p>;
@@ -79,10 +81,14 @@ export default function WeightChart({ points, goalKg, units }: { points: Point[]
               </text>
             </g>
           ))}
-          <line x1={PAD.left} x2={W - PAD.right} y1={geo.goalY} y2={geo.goalY} className="goal-line" />
-          <text x={W - PAD.right} y={geo.goalY - 6} className="axis goal-label" textAnchor="end">
-            Goal
-          </text>
+          {geo.goalY !== null && (
+            <>
+              <line x1={PAD.left} x2={W - PAD.right} y1={geo.goalY} y2={geo.goalY} className="goal-line" />
+              <text x={W - PAD.right} y={geo.goalY - 6} className="axis goal-label" textAnchor="end">
+                Goal
+              </text>
+            </>
+          )}
           <text x={PAD.left} y={H - 8} className="axis">{firstLabel}</text>
           {!geo.single && (
             <text x={W - PAD.right} y={H - 8} className="axis" textAnchor="end">{lastLabel}</text>

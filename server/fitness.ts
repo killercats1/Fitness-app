@@ -26,6 +26,8 @@ export interface BodyStats {
 }
 
 export interface Targets {
+  /** Under 18: targets come from the teen equations and never include a calorie deficit. */
+  teen: boolean;
   bmr: number;
   tdee: number;
   calories: number;
@@ -62,12 +64,81 @@ export function bmiCategory(value: number): string {
   return "Obese";
 }
 
+/** FitForge is for ages 13+; anyone under 18 gets the teen rules. */
+export const ADULT_AGE = 18;
+export const isTeen = (age: number) => age < ADULT_AGE;
+
+/**
+ * Physical-activity coefficients for the IOM (2005) teen equations, ages 9–18.
+ * IOM categories: sedentary 1.00, low active 1.13/1.16, active 1.26/1.31, very active 1.42/1.56 (boys/girls).
+ * "Light" (exercise 1–3 days/week) sits halfway between sedentary and low active; the rest step up one category each.
+ */
+const TEEN_PA: Record<Sex, Record<ActivityLevel, number>> = {
+  male: { sedentary: 1.0, light: 1.065, moderate: 1.13, active: 1.26, very_active: 1.42 },
+  female: { sedentary: 1.0, light: 1.08, moderate: 1.16, active: 1.31, very_active: 1.56 },
+};
+
+/**
+ * Estimated Energy Requirement for ages 9–18 (Institute of Medicine, Dietary Reference Intakes, 2005).
+ * Includes +25 kcal/day for growth. Adult formulas like Mifflin-St Jeor aren't meant for teens.
+ */
+export function teenEnergyNeeds(s: Pick<BodyStats, "sex" | "age" | "height_cm" | "weight_kg" | "activity_level">): number {
+  const pa = TEEN_PA[s.sex][s.activity_level];
+  const m = s.height_cm / 100;
+  return s.sex === "male"
+    ? 88.5 - 61.9 * s.age + pa * (26.7 * s.weight_kg + 903 * m) + 25
+    : 135.3 - 30.8 * s.age + pa * (10 * s.weight_kg + 934 * m) + 25;
+}
+
+export const TEEN_NO_DEFICIT_NOTE =
+  "You're under 18, so FitForge won't put you on a calorie deficit: your body is still growing and needs the energy. " +
+  "Your plan focuses on eating well and staying active instead, which helps your weight settle in a healthy way as you grow. " +
+  "If you're worried about your weight, talk to a parent or your doctor.";
+
+/** Teens: eat to grow. Only a small surplus for building muscle; never a deficit. */
+function computeTeenTargets(s: BodyStats): Targets {
+  const warnings: string[] = [];
+  const needs = teenEnergyNeeds(s);
+  const bmiValue = bmi(s.weight_kg, s.height_cm);
+  const diff = s.goal_weight_kg - s.weight_kg;
+  let goal: Targets["goal"] = Math.abs(diff) < 0.5 ? "maintain" : diff < 0 ? "lose" : "gain";
+  let adjustment = 0;
+  if (goal === "lose") {
+    warnings.push(TEEN_NO_DEFICIT_NOTE);
+    goal = "maintain";
+  } else if (goal === "gain") {
+    adjustment = 250; // a modest surplus, paired with strength training, builds muscle rather than fat
+  }
+  const calories = needs + adjustment;
+  // Protein: above the teen RDA (0.85 g/kg) to support growth and training, without going overboard.
+  const protein_g = s.weight_kg * (s.mode === "workout" || goal === "gain" ? 1.3 : 1.0);
+  const fat_g = (calories * 0.3) / 9; // AMDR for ages 4–18: 25–35% of calories
+  const carbs_g = Math.max(0, (calories - protein_g * 4 - fat_g * 9) / 4);
+  return {
+    teen: true,
+    bmr: Math.round(bmr(s)),
+    tdee: Math.round(needs),
+    calories: Math.round(calories),
+    protein_g: Math.round(protein_g),
+    carbs_g: Math.round(carbs_g),
+    fat_g: Math.round(fat_g),
+    bmi: Math.round(bmiValue * 10) / 10,
+    // Adult BMI categories don't apply to teens (they need age-and-sex percentiles), so none is given.
+    bmi_category: "",
+    goal,
+    daily_adjustment: adjustment,
+    weeks_to_goal: null,
+    warnings,
+  };
+}
+
 /** Minimum daily intake we will ever recommend without medical supervision. */
 export function calorieFloor(sex: Sex): number {
   return sex === "male" ? 1500 : 1200;
 }
 
 export function computeTargets(s: BodyStats): Targets {
+  if (isTeen(s.age)) return computeTeenTargets(s);
   const warnings: string[] = [];
   const restingRate = bmr(s);
   const tdee = restingRate * ACTIVITY_MULTIPLIERS[s.activity_level];
@@ -119,6 +190,7 @@ export function computeTargets(s: BodyStats): Targets {
     goal === "maintain" || dailyChange < 1 ? null : Math.ceil(Math.abs(diff) / ((dailyChange * 7) / KCAL_PER_KG));
 
   return {
+    teen: false,
     bmr: Math.round(restingRate),
     tdee: Math.round(tdee),
     calories: Math.round(calories),

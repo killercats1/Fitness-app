@@ -544,3 +544,8 @@ input.tiny { min-height: 2.1rem; }
 .rec-cta-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .rec-cta-text span { font-size: 0.85rem; color: var(--text-2); }
 .rec-cta-chev { font-size: 1.5rem; color: var(--accent-strong); }
+
+/* Under-18 explanation in the profile form */
+.teen-note { margin: 0.75rem 0 0; padding: 0.7rem 0.9rem; border-radius: 12px; background: var(--accent-soft); color: var(--text); line-height: 1.45; }
+.notice.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+.notice.info .btn { margin-top: 0.6rem; }

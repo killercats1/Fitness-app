@@ -275,6 +275,23 @@ describe("coach", () => {
     await agent.get("/api/coach/recommend/prefill?kind=nope").expect(400);
   });
 
+  it("applies the teen rules for users under 18", async () => {
+    let seen: { teen?: boolean; profileSummary: string } | undefined;
+    const spyApp = createApp({
+      db: openDatabase(":memory:"),
+      coach: { ...fakeCoach, recommendFood: async (ctx, d) => { seen = ctx; return fakeCoach.recommendFood(ctx, d); } },
+    });
+    const a = request.agent(spyApp);
+    await a.post("/api/auth/signup").send({ name: "Teen", email: "teen@example.com", password: "password123" }).expect(201);
+    const young = await a.put("/api/profile").send({ ...profile, age: 12 }).expect(400);
+    expect(young.body.error).toMatch(/13 and up/);
+    const res = await a.put("/api/profile").send({ ...profile, age: 15 }).expect(200);
+    expect(res.body.targets).toMatchObject({ teen: true, daily_adjustment: 0, goal: "maintain", bmi_category: "" });
+    await a.post("/api/coach/recommend/food").send({ description: "Cereal and pizza" }).expect(200);
+    expect(seen?.teen).toBe(true);
+    expect(seen?.profileSummary).toContain("Age group: teen");
+  });
+
   it("reports coach failures over SSE without keeping the unanswered message", async () => {
     const failing = createApp({
       db: openDatabase(":memory:"),

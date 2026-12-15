@@ -3,7 +3,8 @@ import * as z from "zod/v4";
 import type { DB } from "../db.js";
 import * as realCoach from "../coach.js";
 import { rateLimiter } from "../auth.js";
-import { profileSummary, today } from "../profile.js";
+import { getProfile, profileSummary, today } from "../profile.js";
+import { isTeen } from "../fitness.js";
 
 export type CoachImpl = Pick<
   typeof realCoach,
@@ -37,7 +38,10 @@ export function coachRoutes(db: DB, coach: CoachImpl = realCoach): Router {
   const limit = rateLimiter(40, 60 * 60 * 1000);
   const guard = (userId: number) => limit(`coach:${userId}`);
 
-  const ctxFor = (userId: number, name: string, date: string) => ({ name, profileSummary: profileSummary(db, userId, date) });
+  const ctxFor = (userId: number, name: string, date: string) => {
+    const p = getProfile(db, userId);
+    return { name, profileSummary: profileSummary(db, userId, date), teen: p ? isTeen(p.age) : false };
+  };
 
   r.get("/chat", (req, res) => {
     const rows = db

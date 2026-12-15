@@ -70,9 +70,9 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     <div className="auth-wrap">
       <section className="auth-hero">
         <div className="brand big"><span className="brand-mark" aria-hidden>▮▬▮</span> FitForge</div>
-        <h1>Lose weight with food. Get strong with workouts. Coached by AI.</h1>
+        <h1>Eat better. Get stronger. Coached by AI.</h1>
         <ul className="hero-list">
-          <li><strong>🥗 Food mode</strong> — a safe calorie target, macro tracking and AI meal plans to lose weight through diet.</li>
+          <li><strong>🥗 Food mode</strong> — healthy eating made simple: smart swaps, meal ideas and food tracking, with targets that fit your age.</li>
           <li><strong>💪 Workout mode</strong> — routines for home or gym, workout logging and AI-built training plans.</li>
           <li><strong>✦ AI coach</strong> — ask anything about training or nutrition; it knows your goals and today's log.</li>
         </ul>
@@ -134,6 +134,7 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
             autoComplete={signup ? "new-password" : "current-password"}
           />
           {signup && <small className="muted">At least 8 characters.</small>}
+          {signup && <small className="muted">FitForge is for ages 13 and up.</small>}
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className={`btn block ${fingerprint ? "" : "primary"}`} disabled={busy}>

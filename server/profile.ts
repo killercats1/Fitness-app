@@ -23,7 +23,7 @@ export interface ProfileRow {
 
 export const ProfileInput = z.object({
   sex: z.enum(["male", "female"]),
-  age: z.number().int().min(13).max(100),
+  age: z.number().int().min(13, "FitForge is for ages 13 and up.").max(100),
   height_cm: z.number().min(100).max(250),
   weight_kg: z.number().min(30).max(350),
   goal_weight_kg: z.number().min(30).max(350),
@@ -91,10 +91,14 @@ export function profileSummary(db: DB, userId: number, date: string): string {
     .prepare("SELECT date, weight_kg FROM weight_entries WHERE user_id = ? ORDER BY date DESC LIMIT 5")
     .all(userId) as { date: string; weight_kg: number }[];
 
+  const foodMode = t.teen
+    ? "Food mode (eat healthier; teens never get a calorie deficit)"
+    : "Food mode (lose weight mainly through diet)";
   const lines = [
-    `Current mode: ${p.mode === "food" ? "Food mode (lose weight mainly through diet)" : "Workout mode (training focused)"}`,
+    ...(t.teen ? ["Age group: teen (under 18). Follow the teen rules."] : []),
+    `Current mode: ${p.mode === "food" ? foodMode : "Workout mode (training focused)"}`,
     `Sex: ${p.sex}, age ${p.age}, height ${p.height_cm} cm, weight ${p.weight_kg} kg, goal weight ${p.goal_weight_kg} kg (goal: ${t.goal}).`,
-    `BMI ${t.bmi} (${t.bmi_category}). Activity: ${p.activity_level}. Preferred units: ${p.units}.`,
+    `${t.teen ? "" : `BMI ${t.bmi} (${t.bmi_category}). `}Activity: ${p.activity_level}. Preferred units: ${p.units}.`,
     `Training: ${p.experience}, equipment: ${p.equipment === "none" ? "bodyweight only" : p.equipment}, ${p.workout_days} days/week.`,
     `Diet preference: ${p.diet_preference}${p.allergies ? `; allergies/avoid: ${p.allergies}` : ""}.`,
     `Daily targets: ${t.calories} kcal (TDEE ${t.tdee}, ${t.daily_adjustment >= 0 ? "+" : ""}${t.daily_adjustment}), protein ${t.protein_g} g, carbs ${t.carbs_g} g, fat ${t.fat_g} g.`,

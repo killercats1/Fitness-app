@@ -80,8 +80,11 @@ export default function FoodPage() {
 
       <section className="card summary-bar">
         <div className="big-number">
-          <strong className={remaining < 0 ? "over" : ""}>{Math.abs(remaining)}</strong>
-          <span>kcal {remaining >= 0 ? "left" : "over"} · {Math.round(totals.calories)} of {targets.calories}</span>
+          {/* Teens' targets are what they need to grow, so going above isn't flagged in red. */}
+          <strong className={remaining < 0 && !targets.teen ? "over" : ""}>{Math.abs(remaining)}</strong>
+          <span>
+            kcal {targets.teen ? (remaining >= 0 ? "to go" : "above") : remaining >= 0 ? "left" : "over"} · {Math.round(totals.calories)} of {targets.calories}
+          </span>
         </div>
         <MacroBars
           protein={{ name: "Protein", value: totals.protein_g, target: targets.protein_g }}
