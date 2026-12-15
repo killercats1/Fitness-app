@@ -30,9 +30,12 @@ export default function SettingsPage() {
         </div>
         {targets.teen ? (
           <p className="muted small">
-            Daily energy needs {targets.tdee} kcal, including energy for growing{targets.daily_adjustment > 0 ? `, plus ${targets.daily_adjustment} kcal for building muscle` : ""}.
-            Under 18, targets use the Institute of Medicine equations for ages 9–18 and never include a calorie deficit.
-            They update automatically when you log a new weight.
+            Daily energy needs {targets.tdee} kcal, including energy for growing
+            {targets.daily_adjustment > 0 ? `, plus ${targets.daily_adjustment} kcal for building muscle` : ""}
+            {targets.daily_adjustment < 0 ? `, minus a parent-approved ${-targets.daily_adjustment} kcal for gentle weight loss` : ""}.
+            Under 18, targets use the Institute of Medicine equations for ages 9–18. A calorie deficit only applies when a parent
+            or guardian turns on weight loss below, and then it's at most ~1 lb a week and never below what a sedentary teen of
+            the same age needs. Targets update automatically when you log a new weight.
           </p>
         ) : (
           <p className="muted small">

@@ -37,9 +37,12 @@ export const DEFAULT_PROFILE: Profile = {
   allergies: "",
   units: "metric",
   water_goal_ml: 2500,
+  teen_weight_loss: false,
 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+/** ~1 lb a week: the fastest pace FitForge allows for teens (the server enforces it too). */
+const TEEN_MAX_RATE = 0.45;
 
 export default function ProfileForm({
   initial,
@@ -87,6 +90,9 @@ export default function ProfileForm({
     const toKg = (v: string) => round1(units === "imperial" ? lbToKg(Number(v)) : Number(v));
     const body = {
       ...p,
+      // Parent approval only means something under 18; teens' pace tops out at ~1 lb/week.
+      teen_weight_loss: teen && p.teen_weight_loss,
+      weekly_rate_kg: teen ? Math.min(p.weekly_rate_kg, TEEN_MAX_RATE) : p.weekly_rate_kg,
       units,
       weight_kg: toKg(weight),
       goal_weight_kg: toKg(goal),
@@ -105,13 +111,20 @@ export default function ProfileForm({
   }
 
   const wu = weightUnit(units);
-  // Under 18: no calorie deficit, so there is no weight-loss pace to pick.
+  // Under 18: no weight-loss pace unless a parent approves, and then only gentle ones.
   const teen = p.age > 0 && p.age < 18;
-  const rateOptions = [0.25, 0.5, 0.75, 1].map((kg) => ({
-    value: kg,
-    label: units === "imperial" ? `${round1(kgToLb(kg))} lb / week` : `${kg} kg / week`,
-    note: kg === 0.5 ? " (recommended)" : kg === 1 ? " (aggressive)" : "",
-  }));
+  const showPace = !teen || p.teen_weight_loss;
+  const rateOptions = teen
+    ? [
+        { value: 0.25, label: units === "imperial" ? "½ lb / week" : "0.25 kg / week", note: " (recommended)" },
+        { value: TEEN_MAX_RATE, label: units === "imperial" ? "1 lb / week" : "0.45 kg / week", note: " (most for teens)" },
+      ]
+    : [0.25, 0.5, 0.75, 1].map((kg) => ({
+        value: kg,
+        label: units === "imperial" ? `${round1(kgToLb(kg))} lb / week` : `${kg} kg / week`,
+        note: kg === 0.5 ? " (recommended)" : kg === 1 ? " (aggressive)" : "",
+      }));
+  const paceValue = teen ? (p.weekly_rate_kg <= 0.25 ? 0.25 : TEEN_MAX_RATE) : p.weekly_rate_kg;
 
   return (
     <form onSubmit={submit} className="profile-form">
@@ -181,10 +194,10 @@ export default function ProfileForm({
             Goal weight ({wu})
             <input type="number" step="0.1" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} required />
           </label>
-          {!teen && (
+          {showPace && (
             <label>
               Target pace
-              <select value={p.weekly_rate_kg} onChange={(e) => set("weekly_rate_kg", Number(e.target.value))}>
+              <select value={paceValue} onChange={(e) => set("weekly_rate_kg", Number(e.target.value))}>
                 {rateOptions.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}{o.note}</option>
                 ))}
@@ -193,10 +206,26 @@ export default function ProfileForm({
           )}
         </div>
         {teen && (
-          <p className="teen-note small">
-            🌱 You're under 18, so FitForge won't put you on a diet or a calorie deficit. Your body is still growing.
-            Your targets are what you need to grow, train and feel good, and the coach focuses on healthy habits.
-          </p>
+          <div className="teen-note small">
+            <p>
+              {p.teen_weight_loss
+                ? "🌱 Parent-approved weight loss is on: a gentle pace of up to 1 lb a week, and calories never go below what a growing body needs."
+                : "🌱 You're under 18, so FitForge won't put you on a calorie deficit unless a parent or guardian turns it on. Your targets are what you need to grow, train and feel good."}
+            </p>
+            <label className="teen-approve">
+              <input
+                type="checkbox"
+                checked={p.teen_weight_loss}
+                onChange={(e) => {
+                  set("teen_weight_loss", e.target.checked);
+                  if (e.target.checked) set("weekly_rate_kg", 0.25);
+                }}
+              />
+              <span>
+                <strong>Parent or guardian:</strong> I approve a gentle weight-loss plan for my teen. We'll check in with their doctor along the way.
+              </span>
+            </label>
+          </div>
         )}
         <label>
           Activity level

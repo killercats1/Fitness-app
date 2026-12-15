@@ -25,16 +25,21 @@ You can switch modes at any time from the toggle in the header. The dashboard, n
 
 FitForge is for ages 13 and up, and anyone under 18 gets teen rules:
 
-- **No dieting.** Teens never get a calorie deficit or a weight-loss pace, even with a lower goal weight. Their target is their energy needs from the Institute of Medicine equations for ages 9–18, which include energy for growth. Workout mode can add a small 250 kcal surplus for building muscle.
-- **No weight-chasing.** No adult BMI categories (teens need age-and-sex percentiles), no "lost so far", "to goal" or goal line, and no red "over" when they eat above target.
+- **No dieting by default.** A teen's target is their energy needs from the Institute of Medicine equations for ages 9–18, which include energy for growth. Workout mode can add a small 250 kcal surplus for building muscle.
+- **Parent-approved weight loss.** A parent or guardian can turn on a gentle weight-loss plan in the profile (during setup or in Settings), with tighter limits than adults get:
+  - at most about 1 lb (0.45 kg) a week, and no more than 1% of bodyweight;
+  - never below the Dietary Guidelines' estimate for a *sedentary* teen of the same age and sex (girls 1,600–1,800 kcal, boys 2,000–2,400 kcal);
+  - no deficit if the teen is already light for their height.
+  If their needs are already near that floor, calories stay steady and the app suggests being more active instead.
+- **No weight-chasing unless a plan is on.** Teens never see adult BMI categories, since doctors use age-and-sex percentiles for them. Without a parent-approved plan there is also no "lost so far", "to goal" or goal line, and no red "over" when they eat above target.
 - **Teen-safe coaching.** The AI coach follows extra rules for teens:
-  - It focuses on habits, not cutting.
+  - It focuses on habits, and only uses a deficit when a parent has approved one (never below the target, no skipped meals, fasting or faster loss).
   - Its strength advice is form first, 8–15 reps, small increases and no max-out singles.
   - It recommends no supplements.
   - It reminds them to get 8–10 hours of sleep.
   - It talks about what their body can do rather than how it looks.
   - If they mention eating-disorder warning signs, it points them to a parent, counselor or doctor.
-- These choices follow the American Academy of Pediatrics' guidance on preventing obesity and eating disorders in teens, which discourages dieting and weight talk.
+- These choices follow pediatric guidance. The American Academy of Pediatrics discourages unsupervised dieting and weight talk for teens, while supporting gradual, supervised weight loss for those who need it.
 
 ### Safety guardrails
 

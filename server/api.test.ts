@@ -287,9 +287,15 @@ describe("coach", () => {
     expect(young.body.error).toMatch(/13 and up/);
     const res = await a.put("/api/profile").send({ ...profile, age: 15 }).expect(200);
     expect(res.body.targets).toMatchObject({ teen: true, daily_adjustment: 0, goal: "maintain", bmi_category: "" });
+    expect(res.body.profile.teen_weight_loss).toBe(false);
+    const ok = await a.put("/api/profile").send({ ...profile, age: 15, teen_weight_loss: true }).expect(200);
+    expect(ok.body.profile.teen_weight_loss).toBe(true);
+    expect(ok.body.targets).toMatchObject({ teen: true, teen_weight_loss: true, goal: "lose" });
+    expect(ok.body.targets.daily_adjustment).toBeLessThan(0);
     await a.post("/api/coach/recommend/food").send({ description: "Cereal and pizza" }).expect(200);
     expect(seen?.teen).toBe(true);
     expect(seen?.profileSummary).toContain("Age group: teen");
+    expect(seen?.profileSummary).toContain("Parent-approved weight loss: on");
   });
 
   it("reports coach failures over SSE without keeping the unanswered message", async () => {

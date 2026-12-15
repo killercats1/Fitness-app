@@ -13,6 +13,8 @@ interface WeightEntry {
 
 export default function ProgressPage() {
   const { profile, targets, setProfile } = useAuthed();
+  // Teens without a parent-approved weight-loss plan don't get a goal weight to chase.
+  const growOnly = targets.teen && !targets.teen_weight_loss;
   const [weights, setWeights] = useState<WeightEntry[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [value, setValue] = useState(String(weightValue(profile.weight_kg, profile.units)));
@@ -71,7 +73,7 @@ export default function ProgressPage() {
       <div className="stat-tiles wide">
         <div className="tile"><strong>{fmtWeight(profile.weight_kg, profile.units)}</strong><span>current</span></div>
         <div className="tile"><strong>{change <= 0 ? "−" : "+"}{fmtWeight(Math.abs(change), profile.units)}</strong><span>since start</span></div>
-        {!targets.teen && <div className="tile"><strong>{fmtWeight(profile.goal_weight_kg, profile.units)}</strong><span>goal</span></div>}
+        {!growOnly && <div className="tile"><strong>{fmtWeight(profile.goal_weight_kg, profile.units)}</strong><span>goal</span></div>}
         {!targets.teen && <div className="tile"><strong>{targets.bmi}</strong><span>BMI · {targets.bmi_category}</span></div>}
       </div>
       {targets.goal === "lose" && (
@@ -83,7 +85,7 @@ export default function ProgressPage() {
       <div className="grid-2col">
         <section className="card">
           <h2>Weight trend</h2>
-          <WeightChart points={weights} goalKg={targets.teen ? undefined : profile.goal_weight_kg} units={profile.units} />
+          <WeightChart points={weights} goalKg={growOnly ? undefined : profile.goal_weight_kg} units={profile.units} />
         </section>
         <section className="card stack">
           <h2>Log weight</h2>

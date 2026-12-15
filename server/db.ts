@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   allergies            TEXT NOT NULL DEFAULT '',
   units                TEXT NOT NULL DEFAULT 'metric' CHECK (units IN ('metric','imperial')),
   water_goal_ml        INTEGER NOT NULL DEFAULT 2500,
+  -- Under 18: a parent or guardian approved a gentle weight-loss plan (0/1).
+  teen_weight_loss     INTEGER NOT NULL DEFAULT 0,
   updated_at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -142,7 +144,16 @@ export function openDatabase(file = process.env.DATABASE_PATH ?? "data/fitforge.
   const db = new DatabaseSync(file);
   if (file !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Brings databases created by older versions up to the current schema. */
+function migrate(db: DB) {
+  const profileCols = (db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[]).map((c) => c.name);
+  if (!profileCols.includes("teen_weight_loss")) {
+    db.exec("ALTER TABLE profiles ADD COLUMN teen_weight_loss INTEGER NOT NULL DEFAULT 0");
+  }
 }
 
 /** Run `fn` inside a transaction, rolling back on error. */

@@ -23,11 +23,15 @@ export interface Profile {
   allergies: string;
   units: Units;
   water_goal_ml: number;
+  /** Under 18 only: a parent or guardian approved gentle weight loss. */
+  teen_weight_loss: boolean;
 }
 
 export interface Targets {
   /** Under 18: teen energy equations, never a calorie deficit, no adult BMI category. */
   teen: boolean;
+  /** A teen on a parent-approved weight-loss plan (a gentle deficit is in effect). */
+  teen_weight_loss: boolean;
   bmr: number;
   tdee: number;
   calories: number;

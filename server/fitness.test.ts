@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bmr, computeTargets, caloriesBurned, teenEnergyNeeds, TEEN_NO_DEFICIT_NOTE, type BodyStats } from "./fitness.js";
+import { bmr, computeTargets, caloriesBurned, teenCalorieFloor, teenEnergyNeeds, TEEN_NO_DEFICIT_NOTE, type BodyStats } from "./fitness.js";
 
 const base: BodyStats = {
   sex: "male", age: 30, height_cm: 180, weight_kg: 90, goal_weight_kg: 80,
@@ -85,6 +85,42 @@ describe("teens (13–17)", () => {
     expect(t.daily_adjustment).toBe(250);
     expect(t.protein_g).toBe(Math.round(70 * 1.3));
     expect(t.bmi_category).toBe("");
+  });
+
+  describe("with parent-approved weight loss", () => {
+    const approved = { ...teen, teen_weight_loss: true };
+
+    it("sets a gentle deficit of at most ~1 lb a week", () => {
+      const t = computeTargets(approved); // asks for 1 kg/week
+      const needs = Math.round(teenEnergyNeeds(teen));
+      expect(t.goal).toBe("lose");
+      expect(t.teen_weight_loss).toBe(true);
+      expect(t.daily_adjustment).toBe(-Math.round((0.45 * 7700) / 7));
+      expect(t.calories).toBe(Math.round(teenEnergyNeeds(teen) - (0.45 * 7700) / 7));
+      expect(t.calories).toBeLessThan(needs);
+      expect(t.weeks_to_goal).toBe(Math.ceil(10 / 0.45));
+    });
+
+    it("never goes below the sedentary needs for the teen's age and sex", () => {
+      expect([teenCalorieFloor("female", 13), teenCalorieFloor("female", 16)]).toEqual([1600, 1800]);
+      expect([14, 15, 16, 17].map((a) => teenCalorieFloor("male", a))).toEqual([2000, 2200, 2400, 2400]);
+      // Needs ~2,153 kcal, floor 1,800: the deficit is trimmed to fit.
+      const girl = { ...approved, sex: "female" as const, age: 14, height_cm: 160, weight_kg: 75, goal_weight_kg: 65 };
+      const t = computeTargets(girl);
+      expect(t.calories).toBe(1800);
+      expect(t.goal).toBe("lose");
+      // Needs ~1,774 kcal, already under the floor: no deficit at all.
+      const small = computeTargets({ ...girl, weight_kg: 55, goal_weight_kg: 50, activity_level: "sedentary" });
+      expect(small.daily_adjustment).toBe(0);
+      expect(small.goal).toBe("maintain");
+      expect(small.teen_weight_loss).toBe(false);
+    });
+
+    it("refuses a deficit when the teen is already light for their height", () => {
+      const t = computeTargets({ ...approved, weight_kg: 50, goal_weight_kg: 45 }); // BMI 17.3
+      expect(t.daily_adjustment).toBe(0);
+      expect(t.teen_weight_loss).toBe(false);
+    });
   });
 
   it("switches to the adult rules at 18", () => {

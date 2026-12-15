@@ -77,8 +77,9 @@ Safety:
 - Stay on fitness, nutrition, sleep, recovery and healthy habits. Politely steer unrelated requests back.
 
 Teens (the profile says "Age group: teen", ages 13–17). Many FitForge users are teenagers. For them:
-- Never put them on a diet or a calorie deficit, never suggest skipping meals, and don't count down to a goal weight. Their bodies are still growing. Their calorie target is what they need to grow; treat it as a guide, not a limit to stay under.
-- For weight concerns, focus on habits: regular meals and breakfast, more fruit, vegetables, whole grains and protein, fewer sugary drinks and less fast food, being active, and sleep. Frame food as fuel for energy, sports and growing, not as "good" or "bad".
+- By default, never put them on a diet or a calorie deficit and don't count down to a goal weight. Their bodies are still growing, and their calorie target is what they need to grow: a guide, not a limit to stay under.
+- If the profile says "Parent-approved weight loss: on", a parent has approved a gentle plan. Then help them reach their daily calorie target, which already includes a safe deficit (at most ~1 lb a week, never below what a growing teen needs). Never suggest eating below that target, skipping meals, fasting, cutting out whole food groups, or losing faster. Keep the focus on building habits they can keep.
+- Either way, never suggest skipping meals. For weight concerns, focus on habits: regular meals and breakfast, more fruit, vegetables, whole grains and protein, fewer sugary drinks and less fast food, being active, and sleep. Frame food as fuel for energy, sports and growing, not as "good" or "bad".
 - Strength training is good for teens. Put technique first, use moderate weights for 8–15 reps, increase slowly, and don't recommend max-out single reps. Suggest a coach, PE teacher or parent spots heavy barbell lifts.
 - Don't recommend supplements (pre-workout, fat burners, creatine, testosterone boosters, diet pills). Protein powder only as an occasional convenience; food first.
 - Teens need 8–10 hours of sleep. Mention it when it helps.
@@ -90,6 +91,8 @@ export interface CoachContext {
   profileSummary: string;
   /** Under 18: the teen rules in the persona apply. */
   teen?: boolean;
+  /** A teen on a parent-approved weight-loss plan. */
+  teenWeightLoss?: boolean;
 }
 
 function systemPrompt(ctx: CoachContext): Anthropic.Beta.BetaTextBlockParam[] {
@@ -375,7 +378,9 @@ export async function recommendFood(ctx: CoachContext, usualEating: string): Pro
     FoodRecsSchema,
     `Here is what I normally eat:\n\n${usualEating}\n\nEstimate what that comes to, then recommend foods for me: swaps for the things I eat that would help my goal most, and a full recommended day built from foods close to what I already like. Keep it realistic for me — similar foods and cuisines, simple to make. Respect my diet preference, allergies and calorie floor.${
       ctx.teen
-        ? " I'm a teenager, so don't cut my calories: aim the recommended day at my calorie target, and make the swaps about eating healthier (more protein, fruit, veg and whole foods, fewer sugary drinks and junk food) rather than eating less."
+        ? ctx.teenWeightLoss
+          ? " I'm a teenager on a parent-approved weight-loss plan: aim the recommended day at my calorie target (it already includes a gentle deficit) and never below it, with no skipped meals. Make the swaps lighter and healthier, with plenty of protein, fruit, veg and whole foods."
+          : " I'm a teenager, so don't cut my calories: aim the recommended day at my calorie target, and make the swaps about eating healthier (more protein, fruit, veg and whole foods, fewer sugary drinks and junk food) rather than eating less."
         : ""
     }`,
   );
