@@ -1,6 +1,8 @@
 # FitForge: notes for Claude
 
-FitForge is a fitness app: an Express 5 and TypeScript server (`server/`, SQLite via `node:sqlite`), a React client (`client/`), an Android app built with Capacitor (`android/`), and an AI coach that uses the Anthropic SDK (`server/coach.ts`). See README.md for details.
+FitForge is a fitness app: TypeScript backend code (`server/`), a React client (`client/`), an Android app built with Capacitor (`android/`), and an AI coach that uses the Anthropic SDK (`server/coach.ts`). See README.md for details.
+
+The Android app is self-contained and is what the owner's family uses: it runs the backend in-process (`client/src/local/`) on sql.js, and calls Anthropic with a key saved in the app's Settings. The Express server (`server/index.ts`, `app.ts`, `db.ts`) only serves the web version. So code in `server/` other than those three files must also run in a WebView: no Node-only imports (use `crypto.ts`, `env.ts`), and SQL must work on both node:sqlite and sql.js (the API tests run on both). The owner wants costs as low as possible.
 
 ## Checks
 
@@ -26,7 +28,7 @@ The owner has pre-approved opening and merging pull requests for this repository
 After a merge, the rest happens without you:
 
 - `android.yml` publishes the APK as the newest GitHub Release, and the Android app offers the update.
-- `npm run serve:auto` on the owner's computer pulls `main`, rebuilds and restarts the server.
+- If a computer runs the web version with `npm run serve:auto`, it pulls `main`, rebuilds and restarts. The Android app doesn't need it.
 
 ## Android
 

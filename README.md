@@ -1,6 +1,6 @@
 # FitForge
 
-A full-stack fitness app with secure sign-in, two goal modes, and an AI coach powered by Claude. It runs on the web and as an Android app (APK).
+A fitness app with secure sign-in, two goal modes, and an AI coach powered by Claude. It runs as a self-contained Android app (APK) that needs no server, and also as a web app served by its own Node server.
 
 - **🥗 Food mode** helps you lose weight mainly through diet. You get a safe daily calorie target, macro tracking, a food log, AI nutrition estimates and AI meal plans.
 - **💪 Workout mode** helps you train. You get ready-made routines, a live workout tracker with sets and a timer, workout history, an exercise library and AI training plans.
@@ -50,13 +50,15 @@ FitForge is for ages 13 and up, and anyone under 18 gets teen rules:
 
 ## Tech stack
 
-- **Backend:** Node.js 22 with Express and TypeScript, SQLite through the built-in `node:sqlite` (no native dependencies), Zod validation, and scrypt password hashing
+- **Backend:** TypeScript routes with Zod validation and PBKDF2 password hashing (Web Crypto). The same code runs in two places: on a Node.js 22 + Express server with SQLite through `node:sqlite`, and inside the Android app with SQLite compiled to WebAssembly (`sql.js`)
 - **Frontend:** React 19, React Router and Vite, with hand-written CSS (light and dark themes, mobile bottom nav)
-- **AI:** the Anthropic TypeScript SDK (`@anthropic-ai/sdk`) with model `claude-opus-5-5`, streaming chat over Server-Sent Events, structured outputs (Zod schemas) for plans and nutrition estimates, and a server-side refusal fallback
+- **AI:** the Anthropic TypeScript SDK (`@anthropic-ai/sdk`) with model `claude-opus-5-5` (or `claude-haiku-5-5`, the cheapest, chosen in the app's Settings), streaming chat, structured outputs (Zod schemas) for plans and nutrition estimates, and a server-side refusal fallback where the model supports it
 
 ## Getting started
 
-Requirements: **Node.js 22.13 or newer**.
+**Just want the app?** Install the APK from the [latest release](../../releases/latest) and see [Android app](#android-app-apk). Nothing below is needed.
+
+To develop, or to run the web version: requirements: **Node.js 22.13 or newer**.
 
 ```bash
 npm install
@@ -81,23 +83,25 @@ Nothing needs to be merged or pulled by hand:
 
 - **Merging.** Pull requests from Claude's `claude/...` branches are merged into `main` by the `CI` workflow once typecheck, tests and build pass. Pull requests from other branches still get the checks but are not merged automatically.
 - **Phone.** When the app changes, the `Android APK` workflow publishes a new APK as the latest [GitHub Release](../../releases/latest). The app checks on launch and shows an **Update** button. Tap it, then open the downloaded file to install over the current app (Android always asks you to confirm an install from outside the Play Store). The newest APK is always at `releases/latest/download/FitForge.apk`.
-- **Server.** On the computer that runs the server, start it with `npm run serve:auto` (on the `main` branch) instead of `npm start`. Every 5 minutes it pulls `main`; when there is something new, it runs `npm ci` if dependencies changed, then rebuilds and restarts. Set `UPDATE_INTERVAL_MINUTES` to change how often it checks.
+- **Server (web version only).** The Android app doesn't need a server. If you run the web version, start it with `npm run serve:auto` (on the `main` branch) instead of `npm start`. Every 5 minutes it pulls `main`; when there is something new, it runs `npm ci` if dependencies changed, then rebuilds and restarts. Set `UPDATE_INTERVAL_MINUTES` to change how often it checks.
 
 ## Android app (APK)
 
-The `android/` folder is a [Capacitor](https://capacitorjs.com) project. It packages the app's UI into a native Android app. The AI coach and your data still live on the FitForge server, because the Anthropic API key must never ship inside an app. So the phone app connects to a server you run.
+The `android/` folder is a [Capacitor](https://capacitorjs.com) project. The app is **self-contained**: there's no server to run or pay for, and it works anywhere with an internet connection for the AI coach.
 
-1. **Run the server** somewhere your phone can reach:
-   - **On your computer, same Wi-Fi:** run `npm run build && INSECURE_COOKIES=1 npm start`, then find your computer's local IP (for example `192.168.1.20`).
-   - **Hosted** (Render, Railway, Fly.io, a VPS and so on): deploy with `npm run build` and `npm start`, and use its `https://` URL.
-2. **Install the APK** on your phone (allow "Install unknown apps" for your browser or file manager when Android asks).
-3. **Open FitForge** and enter the server address on the sign-in screen, for example `192.168.1.20:3001` or `https://fitforge.example.com`. A ✓ confirms it can connect.
+- **Your data stays on the phone.** The same backend code the server runs is built into the app and stores everything in a SQLite database file in the app's private storage. App updates keep it. Uninstalling the app or resetting the phone deletes it.
+- **The AI coach calls Anthropic directly.** A parent enters an Anthropic API key once in **Settings → AI coach**. The app checks the key (with a free request), then stores it encrypted with a key from the Android Keystore, and sends it only to Anthropic. There's no subscription: Anthropic bills for what the coach uses. Set a monthly spend limit in the [Anthropic Console](https://console.anthropic.com) to cap the cost.
+- **Pick the cost.** Settings → AI coach → *Answer quality*: **Best answers** (Claude Opus 5.5, roughly 1–3¢ per chat message and 5–15¢ per plan or recommendation) or **Cheapest** (Claude Haiku 5.5, 40× cheaper). Each account is also limited to 40 coach requests an hour.
+
+To install: download `FitForge.apk` from the [latest release](../../releases/latest) on the phone, open it, and allow "Install unknown apps" when Android asks.
+
+To run the phone version in a desktop browser (development), build with `VITE_LOCAL_MODE=1`: `VITE_LOCAL_MODE=1 npx vite build && npx vite preview`.
 
 ### Fingerprint sign-in
 
 After you sign in with your password, the app offers **fingerprint sign-in**. You can also turn it on later in **Settings → Fingerprint sign-in**.
 
-- **Turning it on:** after you confirm your password, the server issues a separate long-lived *device key*. The phone saves it in Android's hardware-backed Keystore, and it unlocks only after a successful fingerprint check. Your password is never stored on the phone.
+- **Turning it on:** after you confirm your password, the app creates a separate long-lived *device key*. The phone saves it in Android's hardware-backed Keystore, and it unlocks only after a successful fingerprint check. Your password is never stored on the phone.
 - **Signing in:** the sign-in screen opens the fingerprint prompt automatically. The unlocked device key is exchanged for a new session. Signing out keeps fingerprint sign-in available.
 - **Built-in safety:**
   - Adding a new fingerprint to the phone invalidates the key.
@@ -107,7 +111,7 @@ After you sign in with your password, the app offers **fingerprint sign-in**. Yo
 
 This uses [`@capgo/capacitor-native-biometric`](https://github.com/Cap-go/capacitor-native-biometric).
 
-The app signs in with a bearer token stored on the device instead of a cookie. It supports the Android back button and edge-to-edge screens, and it uses the FitForge icon and splash screen.
+The app signs in to its built-in backend with a token stored on the device instead of a cookie. It supports the Android back button and edge-to-edge screens, and it uses the FitForge icon and splash screen.
 
 ### Building the APK yourself
 
@@ -118,15 +122,15 @@ export ANDROID_HOME=~/Android/Sdk      # wherever your SDK lives
 npm run android:apk                     # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To bake in a default server address so users don't have to type it, build with `VITE_DEFAULT_SERVER=https://your-server npm run android:apk`. You can also open the project in Android Studio with `npx cap open android`.
+You can also open the project in Android Studio with `npx cap open android`.
 
-**GitHub Actions:** the `Android APK` workflow (`.github/workflows/android.yml`) builds the APK and publishes it as the latest GitHub Release, keeping the five newest builds. It runs on pushes to `main` that touch the app, after automatic merges, or manually from the Actions tab. Set the repository variable `FITFORGE_SERVER_URL` to bake in your server address.
+**GitHub Actions:** the `Android APK` workflow (`.github/workflows/android.yml`) builds the APK and publishes it as the latest GitHub Release, keeping the five newest builds. It runs on pushes to `main` that touch the app, after automatic merges, or manually from the Actions tab.
 
 Every build, local and CI, is signed with `android/app/fitforge-debug.keystore`, so new APKs install over the old app. Keep that file: an APK signed with a different key has to be uninstalled first, which deletes the app's local data. The key is in the public repository, so treat these builds as personal builds, not as trusted releases.
 
 The workflow builds a *debug* APK, which is fine for installing on your own devices. To publish on Google Play, create a release keystore and run `./gradlew bundleRelease`. See [Capacitor's Android deployment guide](https://capacitorjs.com/docs/android/deploying-to-google-play).
 
-### Environment variables
+### Environment variables (server)
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -134,7 +138,7 @@ The workflow builds a *debug* APK, which is fine for installing on your own devi
 | `COACH_MODEL` | `claude-opus-5-5` | Claude model used by the coach |
 | `PORT` | `3001` | HTTP port |
 | `DATABASE_PATH` | `data/fitforge.db` | SQLite database file |
-| `CORS_ORIGINS` | – | Extra comma-separated origins allowed to call the API (the Android app's origin is always allowed) |
+| `CORS_ORIGINS` | – | Extra comma-separated origins allowed to call the API |
 
 ## Scripts
 
@@ -144,7 +148,7 @@ The workflow builds a *debug* APK, which is fine for installing on your own devi
 | `npm run build` | Production build |
 | `npm start` | Run the production build |
 | `npm run serve:auto` | Run the production build and keep it updated from GitHub (pull, rebuild, restart) |
-| `npm test` | Vitest suite (fitness math and API integration tests with a fake coach) |
+| `npm test` | Vitest suite (fitness math, and API integration tests with a fake coach against both node:sqlite and sql.js) |
 | `npm run typecheck` | Type-check client and server |
 | `npm run android:sync` | Build the UI and copy it into the Android project |
 | `npm run android:apk` | Build the Android debug APK |
@@ -152,17 +156,23 @@ The workflow builds a *debug* APK, which is fine for installing on your own devi
 ## Project layout
 
 ```
-server/
+server/             backend; everything except index.ts, app.ts and db.ts also runs inside the Android app
   index.ts          entry point (loads .env, opens DB, serves API + built client)
   app.ts            Express app factory (security headers, routes, SPA fallback)
-  db.ts             SQLite schema
-  auth.ts           password hashing, sessions, auth middleware, rate limiter
+  db.ts             opens the SQLite file with node:sqlite
+  sql.ts            schema and the small database interface the routes use
+  sqljs.ts          that interface over sql.js (SQLite in WebAssembly) for the phone
+  router.ts         tiny router that works as Express middleware and in-process
+  api.ts            all /api routes in one router
+  crypto.ts         PBKDF2 passwords and tokens with Web Crypto
+  auth.ts           sessions, auth middleware, rate limiter
   fitness.ts        BMR/TDEE/macros/BMI/calories-burned math
   catalog.ts        exercise library, common foods, workout templates
-  coach.ts          Claude integration: chat streaming, plans, nutrition estimates
+  coach.ts          Claude integration: chat streaming, plans, nutrition estimates, recommendations
   profile.ts        profile storage + the context summary given to the coach
   routes/           auth, data (profile/food/water/weight/workouts/dashboard/plans), coach
 client/src/
+  local/            the phone's backend: runs the API in-process, saves the database, AI key and model settings
   pages/            Auth, Onboarding, Dashboard, Food, Workouts, Coach, Plans, Progress, Settings
   components/       Layout, ModeToggle, ProfileForm, Ring, MacroBars, WeightChart, Water, Markdown
 ```

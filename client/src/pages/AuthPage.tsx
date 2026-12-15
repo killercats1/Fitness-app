@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../session";
-import { api, getServerUrl, isNativeApp, setServerUrl } from "../api";
+import { isNativeApp, localMode } from "../api";
 import { BiometricError, biometricEnabledHere } from "../biometric";
 
 export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
@@ -11,8 +11,6 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [server, setServer] = useState(getServerUrl());
-  const [serverOk, setServerOk] = useState<boolean | null>(null);
   const signup = mode === "signup";
   const [fingerprint, setFingerprint] = useState(() => (isNativeApp && !signup ? biometricEnabledHere() : null));
   const autoPrompted = useRef(false);
@@ -39,23 +37,10 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function checkServer() {
-    setServerOk(null);
-    if (!server.trim()) return;
-    setServer(setServerUrl(server));
-    try {
-      await api.get("/health");
-      setServerOk(true);
-    } catch {
-      setServerOk(false);
-    }
-  }
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
-    if (isNativeApp) setServer(setServerUrl(server));
     try {
       if (signup) await signUp(name, email, password);
       else await signIn(email, password);
@@ -88,31 +73,6 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
             <div className="divider"><span>or use your password</span></div>
           </>
         )}
-        {isNativeApp && (
-          <label>
-            Server address
-            <input
-              value={server}
-              onChange={(e) => {
-                setServer(e.target.value);
-                setServerOk(null);
-              }}
-              onBlur={checkServer}
-              placeholder="e.g. 192.168.1.20:3001 or https://fitforge.example.com"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              required
-            />
-            <small className={serverOk === false ? "error" : "muted"}>
-              {serverOk === true
-                ? "✓ Connected to your FitForge server."
-                : serverOk === false
-                  ? "Can't reach that server. Is it running, and is your phone on the same network?"
-                  : "Where your FitForge server runs (your computer's IP on Wi-Fi, or a hosted URL)."}
-            </small>
-          </label>
-        )}
         {signup && (
           <label>
             Name
@@ -135,6 +95,7 @@ export default function AuthPage({ mode }: { mode: "signin" | "signup" }) {
           />
           {signup && <small className="muted">At least 8 characters.</small>}
           {signup && <small className="muted">FitForge is for ages 13 and up.</small>}
+          {signup && localMode && <small className="muted">Your account and data stay on this phone.</small>}
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className={`btn block ${fingerprint ? "" : "primary"}`} disabled={busy}>

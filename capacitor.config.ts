@@ -4,15 +4,10 @@ const config: CapacitorConfig = {
   appId: "com.fitforge.app",
   appName: "FitForge",
   webDir: "dist/client",
+  // The app is self-contained (no FitForge server). It only talks to the Anthropic API
+  // and GitHub (for update checks), both over HTTPS.
   server: {
-    // Serve the bundled UI from http://localhost so the app can reach a FitForge
-    // server over plain HTTP on your home network (e.g. http://192.168.1.20:3001).
-    // An https:// server address works too.
-    androidScheme: "http",
-    cleartext: true,
-  },
-  android: {
-    allowMixedContent: true,
+    androidScheme: "https",
   },
 };
 

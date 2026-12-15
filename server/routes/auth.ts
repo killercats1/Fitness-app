@@ -1,6 +1,6 @@
-import { Router } from "express";
+import { Router } from "../router.js";
 import * as z from "zod/v4";
-import type { DB } from "../db.js";
+import type { DB } from "../sql.js";
 import {
   clearSessionCookie,
   createDeviceCredential,
@@ -32,7 +32,7 @@ const SignIn = z.object({
 const dummyHash = hashPassword("not-a-real-password");
 
 export function authRoutes(db: DB): Router {
-  const r = Router();
+  const r = new Router();
   const limit = rateLimiter(10, 15 * 60 * 1000);
 
   const me = (userId: number) => {
@@ -51,7 +51,7 @@ export function authRoutes(db: DB): Router {
     const hash = await hashPassword(password);
     const info = db.prepare("INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)").run(email, name, hash);
     const userId = Number(info.lastInsertRowid);
-    const token = createSession(db, userId);
+    const token = await createSession(db, userId);
     setSessionCookie(res, token);
     res.status(201).json({ ...me(userId), ...(wantsToken(req) ? { token } : {}) });
   });
@@ -68,13 +68,13 @@ export function authRoutes(db: DB): Router {
       | undefined;
     const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
     if (!row || !ok) return void res.status(401).json({ error: "Incorrect email or password." });
-    const token = createSession(db, Number(row.id));
+    const token = await createSession(db, Number(row.id));
     setSessionCookie(res, token);
     res.json({ ...me(Number(row.id)), ...(wantsToken(req) ? { token } : {}) });
   });
 
-  r.post("/signout", (req, res) => {
-    destroySession(db, requestToken(req));
+  r.post("/signout", async (req, res) => {
+    await destroySession(db, requestToken(req));
     clearSessionCookie(res);
     res.json({ ok: true });
   });
@@ -97,7 +97,7 @@ export function authRoutes(db: DB): Router {
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.user!.id);
     // A new password also revokes fingerprint sign-in on every device.
     db.prepare("DELETE FROM device_credentials WHERE user_id = ?").run(req.user!.id);
-    const token = createSession(db, req.user!.id);
+    const token = await createSession(db, req.user!.id);
     setSessionCookie(res, token);
     res.json({ ok: true, ...(wantsToken(req) ? { token } : {}) });
   });
@@ -115,7 +115,7 @@ export function authRoutes(db: DB): Router {
     }
     const count = (db.prepare("SELECT COUNT(*) n FROM device_credentials WHERE user_id = ?").get(req.user!.id) as { n: number }).n;
     if (count >= 10) return void res.status(409).json({ error: "You have 10 fingerprint devices already. Remove one in Settings first." });
-    const cred = createDeviceCredential(db, req.user!.id, body.data.label || "Android phone");
+    const cred = await createDeviceCredential(db, req.user!.id, body.data.label || "Android phone");
     res.status(201).json(cred);
   });
 
@@ -133,14 +133,14 @@ export function authRoutes(db: DB): Router {
   });
 
   /** Exchange a fingerprint-unlocked device credential for a new session. */
-  r.post("/device-signin", (req, res) => {
+  r.post("/device-signin", async (req, res) => {
     if (!limit(`device-signin:${req.ip}`)) return void res.status(429).json({ error: "Too many attempts. Try again later." });
     const body = z.object({ deviceToken: z.string().min(20).max(200) }).safeParse(req.body);
-    const userId = body.success ? useDeviceCredential(db, body.data.deviceToken) : null;
+    const userId = body.success ? await useDeviceCredential(db, body.data.deviceToken) : null;
     if (!userId) {
       return void res.status(401).json({ error: "Fingerprint sign-in has expired or was turned off. Sign in with your password." });
     }
-    const token = createSession(db, userId);
+    const token = await createSession(db, userId);
     setSessionCookie(res, token);
     res.json({ ...me(userId), ...(wantsToken(req) ? { token } : {}) });
   });

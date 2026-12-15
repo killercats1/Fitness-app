@@ -1,6 +1,6 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Req, type Res } from "../router.js";
 import * as z from "zod/v4";
-import { transaction, type DB } from "../db.js";
+import { transaction, type DB } from "../sql.js";
 import { EXERCISES, FOODS, TEMPLATES } from "../catalog.js";
 import { caloriesBurned, INTENSITY_MET, type Intensity } from "../fitness.js";
 import { getProfile, ProfileInput, saveProfile, targetsFor, today } from "../profile.js";
@@ -8,12 +8,12 @@ import { getProfile, ProfileInput, saveProfile, targetsFor, today } from "../pro
 const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 const num = (max: number) => z.number().min(0).max(max);
 
-function dateParam(req: Request): string {
+function dateParam(req: Req): string {
   const d = DateStr.safeParse(req.query.date);
   return d.success ? d.data : today();
 }
 
-function bad(res: Response, err: z.ZodError) {
+function bad(res: Res, err: z.ZodError) {
   res.status(400).json({ error: err.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") });
 }
 
@@ -47,7 +47,7 @@ const WorkoutInput = z.object({
 });
 
 export function dataRoutes(db: DB): Router {
-  const r = Router();
+  const r = new Router();
 
   // ---------- Profile ----------
   r.get("/profile", (req, res) => {

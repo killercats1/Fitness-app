@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { api, getServerUrl, isNativeApp } from "../api";
+import { api, isNativeApp, localMode } from "../api";
 import { useAuthed } from "../session";
 import ProfileForm from "../components/ProfileForm";
 import FingerprintSettings from "../components/FingerprintSettings";
+import AiCoachSettings from "../components/AiCoachSettings";
 import { forgetBiometricLocally } from "../biometric";
 
 export default function SettingsPage() {
@@ -15,7 +16,6 @@ export default function SettingsPage() {
         <div>
           <h1>Settings</h1>
           <p className="muted">{user.name} · {user.email}</p>
-          {isNativeApp && <p className="muted small">Server: {getServerUrl()} (sign out to change)</p>}
         </div>
         <button className="btn" onClick={() => void signOut()}>Sign out</button>
       </div>
@@ -45,6 +45,8 @@ export default function SettingsPage() {
         )}
       </section>
 
+      {localMode && <AiCoachSettings />}
+
       <section className="card">
         <h2>Profile & goals</h2>
         {saved && <div className="notice success" role="status">Saved. Your targets have been updated.</div>}
@@ -60,6 +62,15 @@ export default function SettingsPage() {
         />
       </section>
 
+      {localMode && (
+        <section className="card">
+          <h2>Your data</h2>
+          <p className="muted small">
+            Everything you log is saved on this phone only. It isn't uploaded anywhere, so it stays private, but uninstalling
+            the app or resetting the phone deletes it. App updates keep it.
+          </p>
+        </section>
+      )}
       <FingerprintSettings />
       <ChangePassword />
       <DeleteAccount onDeleted={refresh} />

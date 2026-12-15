@@ -552,3 +552,12 @@ input.tiny { min-height: 2.1rem; }
 .teen-note p { margin: 0; }
 .teen-approve { display: flex; flex-direction: row; gap: 0.6rem; align-items: flex-start; margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); font-weight: normal; cursor: pointer; }
 .teen-approve input { width: 1.15rem; height: 1.15rem; min-height: 0; margin-top: 0.1rem; flex-shrink: 0; accent-color: var(--accent); }
+
+/* AI coach settings (phone app) */
+.ai-key-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.ai-key-row p { margin: 0; }
+.ai-key-form { margin-top: 0.75rem; }
+.ai-key-form .row-actions, .ai-key-row .row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.setup-steps { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.setup-steps li { margin: 0.2rem 0; }
+.ai-model-head { margin: 1.25rem 0 0.5rem; }
