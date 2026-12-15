@@ -54,6 +54,14 @@ npm start                 # serves the API and the built app on PORT (default 30
 
 Run it behind HTTPS in production, because session cookies are marked `Secure` when `NODE_ENV=production`. For a quick local test of the production build over plain HTTP, set `INSECURE_COOKIES=1`.
 
+### Automatic updates
+
+Nothing needs to be merged or pulled by hand:
+
+- **Merging.** Pull requests from Claude's `claude/...` branches are merged into `main` by the `CI` workflow once typecheck, tests and build pass. Pull requests from other branches still get the checks but are not merged automatically.
+- **Phone.** When the app changes, the `Android APK` workflow publishes a new APK as the latest [GitHub Release](../../releases/latest). The app checks on launch and shows an **Update** button. Tap it, then open the downloaded file to install over the current app (Android always asks you to confirm an install from outside the Play Store). The newest APK is always at `releases/latest/download/FitForge.apk`.
+- **Server.** On the computer that runs the server, start it with `npm run serve:auto` (on the `main` branch) instead of `npm start`. Every 5 minutes it pulls `main`; when there is something new, it runs `npm ci` if dependencies changed, then rebuilds and restarts. Set `UPDATE_INTERVAL_MINUTES` to change how often it checks.
+
 ## Android app (APK)
 
 The `android/` folder is a [Capacitor](https://capacitorjs.com) project. It packages the app's UI into a native Android app. The AI coach and your data still live on the FitForge server, because the Anthropic API key must never ship inside an app. So the phone app connects to a server you run.
@@ -91,7 +99,9 @@ npm run android:apk                     # → android/app/build/outputs/apk/debu
 
 To bake in a default server address so users don't have to type it, build with `VITE_DEFAULT_SERVER=https://your-server npm run android:apk`. You can also open the project in Android Studio with `npx cap open android`.
 
-**GitHub Actions:** the `Android APK` workflow (`.github/workflows/android.yml`) builds the APK and uploads it as an artifact. It runs on pushes to `main` or manually from the Actions tab. Set the repository variable `FITFORGE_SERVER_URL` to bake in your server address.
+**GitHub Actions:** the `Android APK` workflow (`.github/workflows/android.yml`) builds the APK and publishes it as the latest GitHub Release, keeping the five newest builds. It runs on pushes to `main` that touch the app, after automatic merges, or manually from the Actions tab. Set the repository variable `FITFORGE_SERVER_URL` to bake in your server address.
+
+Every build, local and CI, is signed with `android/app/fitforge-debug.keystore`, so new APKs install over the old app. Keep that file: an APK signed with a different key has to be uninstalled first, which deletes the app's local data. The key is in the public repository, so treat these builds as personal builds, not as trusted releases.
 
 The workflow builds a *debug* APK, which is fine for installing on your own devices. To publish on Google Play, create a release keystore and run `./gradlew bundleRelease`. See [Capacitor's Android deployment guide](https://capacitorjs.com/docs/android/deploying-to-google-play).
 
@@ -112,6 +122,7 @@ The workflow builds a *debug* APK, which is fine for installing on your own devi
 | `npm run dev` | API (watch mode) and Vite dev server with `/api` proxy |
 | `npm run build` | Production build |
 | `npm start` | Run the production build |
+| `npm run serve:auto` | Run the production build and keep it updated from GitHub (pull, rebuild, restart) |
 | `npm test` | Vitest suite (fitness math and API integration tests with a fake coach) |
 | `npm run typecheck` | Type-check client and server |
 | `npm run android:sync` | Build the UI and copy it into the Android project |
